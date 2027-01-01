@@ -1,0 +1,56 @@
+[
+ {
+  "id": "gp_0a",
+  "prompt": "A person stands upright.\nA person drops to one knee and punches the ground with their right fist.",
+  "sec": 3,
+  "seed": 42
+ },
+ {
+  "id": "gp_0b",
+  "prompt": "A person stands upright.\nA person drops to one knee and punches the ground with their right fist.",
+  "sec": 3,
+  "seed": 7
+ },
+ {
+  "id": "gp_0c",
+  "prompt": "A person stands upright.\nA person drops to one knee and punches the ground with their right fist.",
+  "sec": 3,
+  "seed": 123
+ },
+ {
+  "id": "gp_1a",
+  "prompt": "A person stands still.\nA person raises their right fist overhead, then drops down to one knee and slams the fist into the ground.",
+  "sec": 3,
+  "seed": 42
+ },
+ {
+  "id": "gp_1b",
+  "prompt": "A person stands still.\nA person raises their right fist overhead, then drops down to one knee and slams the fist into the ground.",
+  "sec": 3,
+  "seed": 7
+ },
+ {
+  "id": "gp_1c",
+  "prompt": "A person stands still.\nA person raises their right fist overhead, then drops down to one knee and slams the fist into the ground.",
+  "sec": 3,
+  "seed": 123
+ },
+ {
+  "id": "gp_2a",
+  "prompt": "A person starts standing, then drops to one knee and punches the ground with their right fist.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "gp_2b",
+  "prompt": "A person starts standing, then drops to one knee and punches the ground with their right fist.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "gp_2c",
+  "prompt": "A person starts standing, then drops to one knee and punches the ground with their right fist.",
+  "sec": 4,
+  "seed": 123
+ }
+]

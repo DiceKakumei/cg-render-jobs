@@ -1,0 +1,362 @@
+"""服と小物の共通部品(bpy)。服は body.build に服の寸法表を渡して同じ組み方で作り、細部は服の表面へ貼る。
+位置はすべてTポーズ・素体の単位(身長1.80)。th=正面から外側への角度、h=高さ(腕は x)。"""
+import bpy, bmesh, math
+import numpy as np
+from mathutils import Matrix, Vector, noise
+from mathutils.bvhtree import BVHTree
+import body, rig
+
+lin = lambda c: tuple((v / 255 / 12.92 if v <= 10 else ((v / 255 + .055) / 1.055) ** 2.4) for v in c) + (1.,)
+OBS = []                                                        # 作った部品: (物体, 付け方, 付ける相手)
+
+
+def mat(name, rgb, rough=.85, grain=.0010, bump=.00025, mottle=.12, metal=0., stripe=None, sheen=0., coat=0., wear=None, spec=.5, mud=None):
+    """布・革・金属。grain=織り目の大きさm、bump=凹凸の深さm、stripe=(色, 間隔m, 太さm)、wear=(色, 量) 汚れ・すれ"""
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; N, L = nt.nodes, nt.links; b = next(n for n in N if n.type == "BSDF_PRINCIPLED")
+    uv = N.new("ShaderNodeTexCoord").outputs["UV"]
+    def tex(scale, detail=3, sx=1., sy=1.):
+        mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (scale * sx, scale * sy, scale); L.new(uv, mp.inputs[0]); t = N.new("ShaderNodeTexNoise"); t.inputs["Scale"].default_value = 1.; t.inputs["Detail"].default_value = detail; L.new(mp.outputs[0], t.inputs["Vector"]); return t.outputs[0]
+    def rng(v, a, b_, c, d):
+        r = N.new("ShaderNodeMapRange"); L.new(v, r.inputs[0])
+        for i, x in enumerate((a, b_, c, d)): r.inputs[i + 1].default_value = x
+        return r.outputs[0]
+    def mix(f, a, b_, mode="MIX"):
+        x = N.new("ShaderNodeMix"); x.data_type = "RGBA"; x.blend_type = mode
+        for s, v in ((x.inputs[0], f), (x.inputs[6], a), (x.inputs[7], b_)):
+            if hasattr(v, "node"): L.new(v, s)
+            else: s.default_value = v
+        return x.outputs[2]
+    col = lin(rgb)
+    if stripe:
+        sp = N.new("ShaderNodeSeparateXYZ"); L.new(uv, sp.inputs[0]); w = N.new("ShaderNodeMath"); w.operation = "PINGPONG"; L.new(sp.outputs[0], w.inputs[0]); w.inputs[1].default_value = stripe[1] / 2
+        col = mix(rng(w.outputs[0], stripe[2] * .35, stripe[2] * .65, 1., 0.), col, lin(stripe[0]))
+    fine = tex(1 / grain, 2); big = tex(14, 4)
+    g = mix(1., mix(1., col, mix(rng(fine, .25, .75, 0., 1.), (1 - mottle,) * 3 + (1,), (1 + mottle,) * 3 + (1,)), "MULTIPLY"), mix(rng(big, .3, .7, 0., 1.), (.90,) * 3 + (1,), (1.10,) * 3 + (1,)), "MULTIPLY")
+    if wear: g = mix(rng(tex(38, 6), .62 - wear[1] * .25, .80, 0., min(1., wear[1] * 1.6)), g, lin(wear[0]))
+    if mud:                                                      # 泥: 下ほど多い(uvのv=高さ+5)。mud=(色, 高さ)
+        sp = N.new("ShaderNodeSeparateXYZ"); L.new(uv, sp.inputs[0]); ad = N.new("ShaderNodeMath"); ad.operation = "ADD"; L.new(tex(55, 7), ad.inputs[0]); L.new(rng(sp.outputs[1], 5., 5. + mud[1], .22, -.20), ad.inputs[1]); g = mix(rng(ad.outputs[0], .56, .70, 0., .8), g, lin(mud[0]))
+    L.new(g, b.inputs["Base Color"]); L.new(rng(big, .25, .75, rough * .9, min(1, rough * 1.1)), b.inputs["Roughness"]); b.inputs["Metallic"].default_value = metal
+    b.inputs["Specular IOR Level"].default_value = spec; b.inputs["Sheen Weight"].default_value = sheen; b.inputs["Coat Weight"].default_value = coat; b.inputs["Coat Roughness"].default_value = .25
+    bp = N.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 1.; bp.inputs["Distance"].default_value = bump; L.new(fine, bp.inputs["Height"]); L.new(bp.outputs[0], b.inputs["Normal"])
+    return m
+
+
+def mesh(name, V, F, mt, uv=None, smooth=True):
+    me = bpy.data.meshes.new(name); me.from_pydata(np.asarray(V, float).tolist(), [], [tuple(map(int, f)) for f in F]); ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob)
+    l = me.uv_layers.new(name="uv")
+    if uv is not None: l.data.foreach_set("uv", np.asarray([uv[i] for p in me.polygons for i in p.vertices] if len(uv) == len(V) else uv, float).ravel())
+    me.materials.append(mt); me.polygons.foreach_set("use_smooth", [smooth] * len(me.polygons)); me.update(); return ob
+
+
+def co(ob): a = np.empty(len(ob.data.vertices) * 3); ob.data.vertices.foreach_get("co", a); return a.reshape(-1, 3)
+def nrm(ob): a = np.empty(len(ob.data.vertices) * 3); ob.data.vertices.foreach_get("normal", a); return a.reshape(-1, 3)
+def setco(ob, P): ob.data.vertices.foreach_set("co", np.asarray(P, float).ravel()); ob.data.update()
+
+
+def apply(ob, kind, **kw):
+    md = ob.modifiers.new("m", kind)
+    for k, v in kw.items(): setattr(md, k, v)
+    bpy.context.view_layer.objects.active = ob; bpy.ops.object.modifier_apply(modifier="m"); return ob
+
+
+def sub(ob, level): return apply(ob, "SUBSURF", levels=level, boundary_smooth="PRESERVE_CORNERS") if level else ob
+
+
+def thick(ob, t, inner=None):
+    """厚みを付け、ふちの角を丸める。inner=裏地の材質"""
+    if inner: ob.data.materials.append(inner)
+    apply(ob, "SOLIDIFY", thickness=t, offset=-1. if inner else 1., material_offset=1 if inner else 0, use_even_offset=False)
+    ob.data.set_sharp_from_angle(angle=math.radians(62)); return ob
+
+
+def garment(name, cage, mt, keep, level=2, ease=None, panel=None):
+    """素体と同じ組み方のかごから、keep={"T":(最初の段,最後の段),...} の段だけを残して服の面にする"""
+    V, lab = cage["V"], cage["lab"]; ok = [k in keep and keep[k][0] <= i <= keep[k][1] for k, i in lab]
+    F = [f for f in cage["F"] if all(ok[i] for i in f)]; use = sorted({i for f in F for i in f}); re = {o: n for n, o in enumerate(use)}; uv = []
+    for f in F:
+        P = V[list(f)]; c = P.mean(0); arm = all(lab[i][0] == "A" or abs(V[i][0]) > .168 for i in f) and any(lab[i][0] == "A" for i in f); leg = any(lab[i][0] in "LF" for i in f)
+        q = (P[:, 2] - 1.44, P[:, 1] - .008, P[:, 0], .055) if arm else (P[:, 0] - math.copysign(.092, c[0]), P[:, 1], P[:, 2], .085) if leg else (P[:, 0], -P[:, 1], P[:, 2], .165)
+        t = np.arctan2(q[0], q[1]); t = t[0] + (t - t[0] + math.pi) % (2 * math.pi) - math.pi; uv += [(a * q[3] + 5, b + 5) for a, b in zip(t, q[2])]
+    ob = mesh(name, V[use], [[re[i] for i in f] for f in F], mt, uv)
+    if panel:                                                   # 型紙の番号。panel(部位, 段, 輪の中の列, 左右)
+        def pn(f): L = [lab[i] for i in f]; k = next((k for k in "AL" if any(l[0] == k for l in L)), "T"); c = sorted(cage["col"][i] for i in f if k != "A" or lab[i][0] == "A"); return panel(k, min(l[1] for l in L if l[0] in k + "T"), c[-1] if c[0] == 0 and c[-1] == dict(A=7, L=11, T=99)[k] else c[0], V[list(f)][:, 0].mean())
+        ob.data.attributes.new("panel", "INT", "FACE").data.foreach_set("value", [pn(f) for f in F])
+    sub(ob, level)
+    if ease: setco(ob, ease(co(ob), nrm(ob)))
+    return ob
+
+
+def folds(P, N, lst, seed=0., rough=.0012):
+    """しわ。lst=[(始点, 終点, 幅m, 高さm(負=谷))]。左右どちらも自分で書く。最後に弱い不規則なうねりを足す"""
+    d = np.zeros(len(P))
+    for a, b, w, h in lst:
+        a, b = np.array(a, float), np.array(b, float); ab = b - a; t = np.clip((P - a) @ ab / (ab @ ab), 0, 1); r = np.linalg.norm(P - a - t[:, None] * ab, axis=1)
+        d += h * (np.exp(-(r / w) ** 2) - .45 * np.exp(-((r - 1.7 * w) / w) ** 2)) * np.sin(np.pi * np.clip(t * .8 + .1, 0, 1)) ** .7
+    if rough: d += rough * np.array([noise.noise(Vector((p[0] * 17 + seed, p[1] * 17, p[2] * 9))) + .5 * noise.noise(Vector((p[0] * 40 + seed, p[1] * 40, p[2] * 22))) for p in P])
+    return P + N * d[:, None]
+
+
+def boxes(P, lst, kind="T", s=0):
+    """服の上の四角い範囲 [(角度1,角度2,高さ1,高さ2)] の中=1。calm に使う"""
+    a = np.abs(P[:, 0]); th = np.arctan2(a if kind == "T" else a - .093, .005 - P[:, 1]); w = np.zeros(len(P)); sm = rig.sm
+    for t0, t1, h0, h1 in lst: w = np.maximum(w, sm((th - t0) / .10 + 1) * sm((t1 - th) / .10 + 1) * sm((P[:, 2] - h0) / .015 + 1) * sm((h1 - P[:, 2]) / .015 + 1))
+    return w
+
+
+def tree(ob): me = ob.data; return BVHTree.FromPolygons([v.co[:] for v in me.vertices], [p.vertices[:] for p in me.polygons])
+
+
+def wrap(bvh, th, h, off=0., kind="T", s=1, full=False):
+    """角度と高さから服の表面の点へ。T=胴 L=脚 A=腕(th=上から前へ回る角度、h=x)"""
+    c, d = ((Vector((0, .005, h)), Vector((s * math.sin(th), -math.cos(th), 0))) if kind == "T" else (Vector((s * .093, .005, h)), Vector((s * math.sin(th), -math.cos(th), 0))) if kind == "L"
+            else (Vector((s * h, .008, 1.44)), Vector((0, -math.sin(th), math.cos(th)))))
+    # 脚と胸は内側から外へ当てる(となりの脚や袖に当たらないように)
+    p, n, _, _ = bvh.ray_cast(c, d, .4) if kind == "L" or kind == "T" and h > 1.05 else bvh.ray_cast(c + d * .6, -d, .6)
+    if p is None: p, n, _, _ = bvh.find_nearest(c + d * .2)
+    if n.dot(d) < 0: n = -n
+    p = p + n * off; return (np.array(p), np.array(n)) if full else np.array(p)
+
+
+def quad(a, b, c, d, nu=8, nv=8):
+    """4すみ(角度,高さ) 左上a 右上b 右下c 左下d → 格子 [nv+1][nu+1]"""
+    a, b, c, d = (np.array(p, float) for p in (a, b, c, d)); return [[(a * (1 - u) + b * u) * (1 - v) + (d * (1 - u) + c * u) * v for u in np.linspace(0, 1, nu + 1)] for v in np.linspace(0, 1, nv + 1)]
+
+
+def grid(name, G, mt, t=.0012, level=1, inner=None):
+    """点の格子 [行][列][3] を面にする"""
+    G = np.asarray(G, float); n, m = G.shape[:2]; F = [(i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j) for i in range(n - 1) for j in range(m - 1)]
+    u = np.concatenate([np.zeros((n, 1)), np.cumsum(np.linalg.norm(np.diff(G, axis=1), axis=2), 1)], 1); v = np.concatenate([np.zeros((1, m)), np.cumsum(np.linalg.norm(np.diff(G, axis=0), axis=2), 0)], 0)
+    ob = sub(mesh(name, G.reshape(-1, 3), F, mt, np.stack([u, -v], -1).reshape(-1, 2) + 3), level)
+    return thick(ob, t, inner) if t else ob
+
+
+def patch(name, bvh, Q, mt, off=.0008, t=.0012, puff=0., open_top=False, kind="T", s=1, level=1, pw=6):
+    """服の表面に布や革を貼る。puff=中央のふくらみ。表が必ず外を向く"""
+    G = []
+    for i, row in enumerate(Q):
+        v = i / (len(Q) - 1); r = []
+        for j, (th, h) in enumerate(row):
+            u = j / (len(row) - 1); k = (1 - abs(2 * u - 1) ** pw) * ((1 - v ** pw) if open_top else (1 - abs(2 * v - 1) ** pw)); r.append(wrap(bvh, th, h, off + puff * k, kind, s))
+        G.append(r)
+    G = np.array(G); i, j = len(G) // 2, len(G[0]) // 2; n = np.cross(G[i, j] - G[i, j - 1], G[i - 1, j] - G[i, j]); _, o = wrap(bvh, *Q[i][j], 0, kind, s, True)
+    if n @ o > 0: G = G[:, ::-1]                               # grid()の面は 列×行 の逆向き
+    return grid(name, G, mt, t, level)
+
+
+def path(bvh, pts, n=24, off=.001, kind="T", s=1, sharp=False):
+    """(角度,高さ)の折れ線をなめらかに n 点へ分け、表面に落とす"""
+    p = np.array(pts, float); k = np.linspace(0, 1, len(p)); u = np.linspace(0, 1, n)
+    if len(p) > 2 and not sharp:
+        e = np.vstack([2 * p[0] - p[1], p, 2 * p[-1] - p[-2]]); x = u * (len(p) - 1); i = np.minimum(x.astype(int), len(p) - 2); f = (x - i)[:, None]; a, b, c, d = e[i], e[i + 1], e[i + 2], e[i + 3]
+        q = .5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f ** 2 + (3 * b - a - 3 * c + d) * f ** 3)
+    else: q = np.stack([np.interp(u, k, p[:, i]) for i in (0, 1)], 1)
+    return np.array([wrap(bvh, a, b, off, kind, s) for a, b in q])
+
+
+def tubes(name, paths, r, mt, seg=6, cap=True, closed=False):
+    """折れ線の列を、丸い断面のひもにする。r は数か、点ごとの太さの列"""
+    V, F = [], []
+    for P in paths:
+        P = np.asarray(P, float); n = len(P); T = (np.roll(P, -1, 0) - np.roll(P, 1, 0)) if closed else np.gradient(P, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True) + 1e-12; R = np.broadcast_to(np.asarray(r, float), (n,))
+        a = np.cross(T[0], (0, 0, 1) if abs(T[0][2]) < .9 else (1, 0, 0)); b0 = len(V)
+        for i in range(n):
+            a = a - T[i] * (a @ T[i]); a /= np.linalg.norm(a) + 1e-12; c = np.cross(T[i], a); V += [P[i] + R[i] * (a * math.cos(k * 2 * math.pi / seg) + c * math.sin(k * 2 * math.pi / seg)) for k in range(seg)]
+        for i in range(n if closed else n - 1): F += [(b0 + i * seg + k, b0 + i * seg + (k + 1) % seg, b0 + (i + 1) % n * seg + (k + 1) % seg, b0 + (i + 1) % n * seg + k) for k in range(seg)]
+        if cap and not closed: F += [tuple(b0 + k for k in range(seg))[::-1], tuple(b0 + (n - 1) * seg + k for k in range(seg))]
+    return mesh(name, V, F, mt, np.asarray(V)[:, [0, 2]])
+
+
+def dashes(name, paths, r, mt, step=.0045, ln=.0030):
+    """縫い目・ファスナーの歯。道に沿って短い粒を並べる"""
+    out = []
+    for P in paths:
+        P = np.asarray(P, float); s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); at = lambda x: np.array([np.interp(x, s, P[:, i]) for i in range(3)])
+        out += [np.array([at(x), at(x + ln)]) for x in np.arange(0, s[-1] - ln, step)]
+    return tubes(name, out, r, mt, seg=5)
+
+
+def lathe(name, prof, p, n, mt, seg=28, ring=False):
+    """回転体。prof=[(半径, 高さ)]、p=中心、n=軸"""
+    q = Vector(n).to_track_quat("Z", "Y").to_matrix(); V, F = [], []
+    for r, h in prof: V += [np.array(Vector(p) + q @ Vector((r * math.cos(a), r * math.sin(a), h))) for a in np.arange(seg) * 2 * math.pi / seg]
+    for i in range(len(prof) - 1): F += [(i * seg + k, i * seg + (k + 1) % seg, (i + 1) * seg + (k + 1) % seg, (i + 1) * seg + k) for k in range(seg)]
+    F += [((len(prof) - 1) * seg + k, (len(prof) - 1) * seg + (k + 1) % seg, (k + 1) % seg, k) for k in range(seg)] if ring else [tuple(range(seg))[::-1], tuple((len(prof) - 1) * seg + k for k in range(seg))]; ob = mesh(name, V, F, mt, np.asarray(V)[:, [0, 2]]); ob.data.set_sharp_from_angle(angle=math.radians(50)); return ob
+
+
+def knob(name, p, n, r, h, mt): return lathe(name, [(r * .80, -.001), (r, h * .25), (r, h * .7), (r * .88, h), (r * .70, h * .92), (r * .15, h * .80)], p, n, mt)
+
+
+def box(name, size, p, rot, mt, bevel=.0012):
+    """角を丸めた直方体。rot=3x3 か Euler の組"""
+    bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.); bmesh.ops.scale(bm, vec=size, verts=bm.verts); bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=3, profile=.5, affect="EDGES")
+    R = rot if isinstance(rot, Matrix) else Matrix.Rotation(rot[2], 3, "Z") @ Matrix.Rotation(rot[1], 3, "Y") @ Matrix.Rotation(rot[0], 3, "X"); bm.verts.index_update()
+    V = [np.array(R @ v.co + Vector(p)) for v in bm.verts]; F = [[v.index for v in f.verts] for f in bm.faces]; bm.free(); ob = mesh(name, V, F, mt, np.asarray(V)[:, [0, 2]]); ob.data.set_sharp_from_angle(angle=math.radians(40)); return ob
+
+
+def band(name, prof, sec, mt, axis="x", c=(0, .006, 1.436), s=1, seg=36, wob=0., level=1):
+    """腕や脚に巻く帯(袖の折り返し・裾の折り返し)。prof=[(軸の位置, 外への厚み)]の閉じた断面、sec=(上/前, 下/後ろ, 横)の半径"""
+    V, F, n = [], [], len(prof)
+    for i, (x, dr) in enumerate(prof):
+        for k in range(seg):
+            a = k * 2 * math.pi / seg; ca, sa = math.cos(a), math.sin(a); w = dr + wob * noise.noise(Vector((ca * 2, sa * 2 + s * 5, x * 30)))
+            if axis == "x": V.append((s * x, c[1] - (sec[2] + w) * math.copysign(abs(sa) ** .95, sa), c[2] + ((sec[0] if ca > 0 else sec[1]) + w) * math.copysign(abs(ca) ** .95, ca)))
+            else: V.append((s * c[0] + (sec[2] + w) * math.copysign(abs(sa) ** .92, sa), c[1] - ((sec[0] if ca > 0 else sec[1]) + w) * math.copysign(abs(ca) ** .92, ca), x))
+    F = [(i * seg + k, i * seg + (k + 1) % seg, (i + 1) % n * seg + (k + 1) % seg, (i + 1) % n * seg + k) for i in range(n) for k in range(seg)]
+    return fix(sub(mesh(name, V, F, mt, [(k % seg / seg * .36, V[k][0] if axis == "x" else V[k][2]) for k in range(len(V))]), level))
+
+
+def fix(ob):
+    bm = bmesh.new(); bm.from_mesh(ob.data); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(ob.data); bm.free(); ob.data.update(); return ob
+
+
+def collar(name, ring, prof, mt, lay=None, t=.0016, n=40, level=1, lift=.003):
+    """えり。ring(u)=首回りの点と外向き(u:0=左前 → 1=右前)、prof(u)=[(外へ, 上へ)]。lay=この面より下に沈ませない"""
+    G = []
+    for u in np.linspace(0, 1, n + 1):
+        p, o = (np.array(q, float) for q in ring(u)); col = []
+        for k, (a, b) in enumerate(prof(u)):
+            q = p + o * a + np.array((0, 0, b))
+            if lay and k > 2:
+                h, nn, _, _ = lay.ray_cast(Vector((q[0], q[1], q[2] + .25)), Vector((0, 0, -1)), .5)
+                if h is not None and q[2] < h.z + lift: q[2] = h.z + lift
+            col.append(q)
+        G.append(col)
+    return grid(name, np.array(G), mt, t, level)
+
+
+def sole(name, s, out, zs, mt, lug=0., n=96, rim=.0015, heel=0., spring=0.):
+    """靴底。out=[(y, 内側x, 外側x)](足の中心からの幅)、zs=(下, 上)。heel=かかと側を厚くする量、spring=つま先の反り"""
+    o = np.array(out, float); y = np.linspace(0, 1, n // 2 + 1); k = np.linspace(0, 1, len(o)); g = (1 - np.cos(np.pi * y)) / 2; yy, a, b = (np.interp(g, k, o[:, i]) for i in range(3))
+    R = np.concatenate([np.stack([b, yy], 1), np.stack([a, yy], 1)[::-1][1:-1]]); c = np.array((0, R[:, 1].mean())); V, F = [], []; m = len(R)
+    for z, d, l in ((zs[0], -.0040, 1), (zs[0] + .0008, -.0015, 1), (zs[0] + .0032, 0, 1), (zs[0] + (zs[1] - zs[0]) * .55, 0, 1), (zs[0] + (zs[1] - zs[0]) * .62, rim, 0), (zs[1] - .0025, rim, 0), (zs[1] - .0007, rim - .0008, 0), (zs[1], rim - .0025, 0)):
+        for i, q in enumerate(R):
+            e = q - c; e /= np.linalg.norm(e); w = d - lug * l * (i % 6 < 3); f = (z - zs[0]) / (zs[1] - zs[0]); V.append((s * (.0975 + q[0] + e[0] * w), q[1] + e[1] * w, z + f * heel * rig.sm((q[1] + .03) / .05) + (1 - f) * spring * rig.sm((R[:, 1].min() + .055 - q[1]) / .055)))
+    F = [(r * m + i, r * m + (i + 1) % m, (r + 1) * m + (i + 1) % m, (r + 1) * m + i) for r in range(7) for i in range(m)] + [tuple(range(m)), tuple(7 * m + i for i in range(m))]
+    ob = fix(mesh(name, V, F, mt, np.asarray(V)[:, :2])); ob.data.set_sharp_from_angle(angle=math.radians(35)); return ob
+
+
+def drape(ob, arm, m, pose, pin, grow=.03, frames=46, limit=.030, stiff=8., calm=None, low=.3):
+    """布の計算でしわを作る。腕を下ろした姿勢で垂らし、出たずれだけをTポーズへ戻して形に焼き込む。pin(P)=留める強さ0〜1、calm(P)=しわを残す割合(ポケットの下などは平らに)。大きなずれは low 倍に弱めて元の輪郭を守る"""
+    sc = bpy.context.scene; me = bpy.data.meshes.new("col"); me.from_pydata(m["V"].tolist(), [], m["F"]); bd = bpy.data.objects.new("col", me); sc.collection.objects.link(bd); sub(bd, 1); rig.skin(bd, arm, m); bd.modifiers.new("c", "COLLISION"); bd.collision.thickness_outer = .004; bd.collision.cloth_friction = 12
+    rig.skin(ob, arm, m, hand=False); P0 = co(ob); n = len(P0); nm = [g.name for g in ob.vertex_groups if g.name in arm.data.bones]; M = np.zeros((n, len(nm)))
+    for v in ob.data.vertices:
+        for g in v.groups:
+                if g.group < len(nm): M[v.index, g.group] = g.weight
+    pn = np.clip(pin(P0), 0, 1); vg = ob.vertex_groups.new(name="pin"); [vg.add([int(i)], float(pn[i]), "REPLACE") for i in np.nonzero(pn > .002)[0]]
+    PB = arm.pose.bones
+    for pb in PB: pb.rotation_mode = "QUATERNION"; pb.matrix_basis = Matrix(); pb.keyframe_insert("rotation_quaternion", frame=1)
+    pose(); [pb.keyframe_insert("rotation_quaternion", frame=16) for pb in PB]
+    c = ob.modifiers.new("cloth", "CLOTH"); s = c.settings; s.quality = 8; s.mass = .25; s.tension_stiffness = s.compression_stiffness = stiff; s.shear_stiffness = stiff * .4; s.bending_stiffness = .25; s.air_damping = 2.; s.vertex_group_mass = "pin"; s.pin_stiffness = 6.; s.shrink_min = -grow; c.collision_settings.distance_min = .003; c.collision_settings.collision_quality = 3; c.point_cache.frame_start, c.point_cache.frame_end = 1, frames
+    for f in range(1, frames + 1): sc.frame_set(f)
+    def ev(): e = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()); q = e.to_mesh(); a = np.empty(len(q.vertices) * 3); q.vertices.foreach_get("co", a); e.to_mesh_clear(); return a.reshape(-1, 3)
+    A = ev(); c.show_viewport = False; bpy.context.view_layer.update(); D = A - ev(); R = np.zeros((n, 3, 3))
+    for j, k in enumerate(nm): R += M[:, j, None, None] * np.array((PB[k].matrix @ PB[k].bone.matrix_local.inverted()).to_3x3())
+    u, _, vt = np.linalg.svd(R); R = u @ vt; d = np.einsum("nji,nj->ni", R, D); e = np.array([x.vertices[:] for x in ob.data.edges]); deg = np.bincount(e.ravel(), minlength=n)[:, None]; b = d.copy()
+    for _ in range(60): a = np.zeros_like(b); np.add.at(a, e[:, 0], b[e[:, 1]]); np.add.at(a, e[:, 1], b[e[:, 0]]); b = .4 * b + .6 * a / deg
+    d = (d - b * (1 - low)) * (calm(P0)[:, None] if calm else 1); L = np.linalg.norm(d, axis=1, keepdims=True); d *= np.minimum(1, limit / (L + 1e-9)); print("@布", ob.name, n, "ずれ mm 平均", round(1000 * float(L.mean()), 1), "最大", round(1000 * float(L.max()), 1))
+    ob.modifiers.clear(); ob.vertex_groups.clear(); ob.parent = None; setco(ob, P0 + d); arm.animation_data_clear(); sc.frame_set(1); bpy.data.objects.remove(bd)
+    for pb in PB: pb.matrix_basis = Matrix()
+    bpy.context.view_layer.update(); return ob
+
+
+# ---- 骨につなぐ
+def W(ob): return ob["_w"]
+HOST = {}
+
+
+def bind(ob, arm, m, host=None, rigid=None, hand=False):
+    """host=この服と同じ動き(いちばん近い点の重み)、rigid=この点の重みで固い物として動く"""
+    if host is None and rigid is None:
+        rig.skin(ob, arm, m, hand=hand); nm = [g.name for g in ob.vertex_groups if g.name in arm.data.bones]; M = np.zeros((len(ob.data.vertices), len(nm)))
+        for v in ob.data.vertices:
+            for g in v.groups:
+                if g.group < len(nm): M[v.index, g.group] = g.weight
+        from mathutils.kdtree import KDTree
+        P = co(ob); kd = KDTree(len(P)); [kd.insert(p, i) for i, p in enumerate(P)]; kd.balance(); HOST[ob.name] = (kd, M, nm); return ob
+    kd, M, nm = HOST[host.name]; P = np.array(rigid, float)[None] if rigid is not None else co(ob); A = np.zeros((len(P), len(nm)))
+    for i, p in enumerate(P):
+        q = kd.find_n(p, 4); w = np.array([1 / (d + 1e-4) for _, _, d in q]); A[i] = (w[:, None] * M[[j for _, j, _ in q]]).sum(0) / w.sum()
+    A[A < 2e-3] = 0; A /= A.sum(1, keepdims=True); n = len(ob.data.vertices)
+    for j, k in enumerate(nm):
+        if not A[:, j].any(): continue
+        g = ob.vertex_groups.new(name=k)
+        if rigid is not None: g.add(range(n), float(A[0, j]), "REPLACE")
+        else: [g.add([int(i)], float(A[i, j]), "REPLACE") for i in np.nonzero(A[:, j])[0]]
+    P = co(ob); rig.hook(ob, arm, m, P if rigid is None else np.repeat(np.array(rigid, float)[None], n, 0)); return ob
+
+
+def skin_mat(rgb=(164, 120, 98)):
+    """仮の肌。顔の担当の肌ができたら差し替える"""
+    m = mat("skin_tmp", rgb, .58, .0011, .00008, .07, spec=.35); b = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"); N, L = m.node_tree.nodes, m.node_tree.links; k = b.inputs["Base Color"].links[0].from_socket; at = N.new("ShaderNodeVertexColor"); at.layer_name = "tint"; sp = N.new("ShaderNodeSeparateColor"); L.new(at.outputs[0], sp.inputs[0])
+    for i, (c, w) in enumerate((((188, 96, 80), .42), ((96, 58, 44), .55), ((118, 112, 104), .30))):   # 関節の赤み・しわの暗さ・血管
+        mu = N.new("ShaderNodeMath"); mu.operation = "MULTIPLY"; L.new(sp.outputs[i], mu.inputs[0]); mu.inputs[1].default_value = w; x = N.new("ShaderNodeMix"); x.data_type = "RGBA"; L.new(mu.outputs[0], x.inputs[0]); L.new(k, x.inputs[6]); x.inputs[7].default_value = lin(c); k = x.outputs[2]
+    L.new(k, b.inputs["Base Color"]); b.inputs["Subsurface Weight"].default_value = .12; b.inputs["Subsurface Radius"].default_value = (.01, .004, .002); b.inputs["Subsurface Scale"].default_value = 1.; return m
+
+
+def _lines(Q, lst, w):
+    """xy平面の折れ線の列からの近さ 0〜1"""
+    o = np.zeros(len(Q))
+    for L in lst:
+        for a, b in zip(L, L[1:]): a, b = np.array(a), np.array(b); ab = b - a; t = np.clip((Q - a) @ ab / (ab @ ab), 0, 1); o = np.maximum(o, np.exp(-(((Q - a - t[:, None] * ab) ** 2).sum(1)) / w ** 2))
+    return o
+
+
+VEIN = [[(.742, .004), (.758, -.002), (.775, -.006), (.790, -.004), (.803, -.010)], [(.775, -.006), (.788, .004), (.802, .009)], [(.736, .014), (.755, .017), (.772, .018), (.790, .024), (.803, .026)], [(.772, .018), (.784, .012), (.788, .004)],
+        [(.742, .004), (.715, .010), (.690, .020), (.655, .018), (.620, .010), (.580, .014), (.535, .022)], [(.690, .020), (.660, .030), (.620, .034), (.570, .040), (.520, .038)], [(.736, -.014), (.700, -.016), (.665, -.022), (.620, -.026), (.570, -.034), (.510, -.034)]]
+VEIN_IN = [[(.725, -.004), (.690, .002), (.650, -.002), (.600, .006), (.545, -.008), (.500, -.004)], [(.650, -.002), (.610, -.016), (.560, -.022)]]
+
+
+def arm_detail(ob, m):
+    """前腕と手の細部: 血管・手の甲の筋・関節のしわ・手のひらの線。色むらは点の色 tint(赤み, 暗さ, 青み)へ"""
+    P, N = co(ob), nrm(ob); a = np.abs(P[:, 0]); Q = np.stack([a, P[:, 1]], 1); up, dn = rig.sm((N[:, 2] - .1) / .4), rig.sm((-N[:, 2] - .1) / .4); d = np.zeros(len(P)); red, dark = np.zeros(len(P)), np.zeros(len(P)); FI = m["FINGERS"]
+    v = _lines(Q, VEIN, .0022) * up + .7 * _lines(Q, VEIN_IN, .0020) * dn; v = v * (a > .49); d += .00085 * v; ten = np.zeros(len(P))
+    for f in rig.NF:
+        b, t = np.array(FI[f][0]), np.array(FI[f][1]); ab = t - b; L = np.linalg.norm(ab); e = ab / L; q = np.stack([a, P[:, 1], P[:, 2]], 1) - b; u = q @ e / L; r = np.linalg.norm(q - (q @ e)[:, None] * e, axis=1); on = (r < (.022 if f == "thumb" else .0125)) & (u > -.12) & (u < 1.05)
+        if f != "thumb": ten = np.maximum(ten, _lines(Q, [[(.748, .004 + (b[1] - .004) * .30), (.790, .004 + (b[1] - .004) * .75), (b[0] - .004, b[1])]], .0030)); k = np.exp(-(np.linalg.norm(q + (.004, 0, 0), axis=1) / .012) ** 2) * up; d += .0016 * k; red = np.maximum(red, .8 * k)
+        for c, h, n in ((rig.CUT[f][1], 1., 3), (rig.CUT[f][2], .75, 2)):   # 指の関節: 甲側は横じわ、手のひら側は1本の折り目
+            x = (u - c) * L; g = sum(np.exp(-((x - o) / .00075) ** 2) for o in np.linspace(-.0022, .0022, n) * (1 if n > 1 else 0)) * on * up; d -= .00030 * h * g; d += .0007 * h * np.exp(-(x / .005) ** 2) * on * up; g2 = np.exp(-(x / .0009) ** 2) * on * dn; d -= .0006 * g2; red = np.maximum(red, .32 * np.exp(-(x / .007) ** 2) * on * up); dark = np.maximum(dark, .5 * np.minimum(1, g) + .6 * g2)
+        red = np.maximum(red, .55 * rig.sm((u - .72) / .2) * on)
+    d += .0011 * ten * up * rig.sm((.806 - a) / .02); pl = _lines(Q, [[(.806, -.030), (.790, -.012), (.768, -.006), (.748, -.006)], [(.806, -.032), (.794, -.006), (.786, .022)], [(.812, .030), (.803, .010), (.810, -.012)]], .0013) * dn * (a > .74); d -= .0008 * pl; dark = np.maximum(dark, .5 * pl)
+    wr = sum(np.exp(-((a - c - .0015 * np.sin(P[:, 1] * 90)) / .0009) ** 2) for c in (.733, .739)) * dn; d -= .0005 * wr; dark = np.maximum(dark, .4 * wr)
+    d += np.array([.00035 * noise.noise(Vector(p * 70)) + .0009 * noise.noise(Vector(p * 22)) for p in P]) * rig.sm((a - .46) / .03); setco(ob, P + N * d[:, None])
+    at = ob.data.color_attributes.new("tint", "FLOAT_COLOR", "POINT"); mot = np.array([noise.noise(Vector(p * 30)) for p in P]); at.data.foreach_set("color", np.stack([np.clip(red + .35 * np.maximum(mot, 0), 0, 1), np.clip(dark + .25 * np.maximum(-mot, 0), 0, 1), .8 * v, np.ones(len(P))], 1).ravel().astype("f4")); return ob
+
+
+def nails(ob, m, mt):
+    """爪: 指先の甲側の面をなぞる薄い板"""
+    bv = tree(ob); V, F = [], []
+    for s in (1, -1):
+        for f in rig.NF:
+            b, t = np.array(m["FINGERS"][f][0]), np.array(m["FINGERS"][f][1]); L = np.linalg.norm(t - b); e = (t - b) / L; up = np.array((0, 0, 1.)) if f != "thumb" else np.array((.35, -.35, .87)); sd = np.cross(up, e); sd /= np.linalg.norm(sd); up = np.cross(e, sd); hw, ln = (.0068, .0125) if f == "thumb" else (.0047 if f == "pinky" else .0056, .0100); n0 = len(V); nu, nv = 9, 8
+            for j in range(nv):
+                for i in range(nu):
+                    x, y = 2 * i / (nu - 1) - 1, j / (nv - 1); w = hw * (1 - .28 * (1 - y) ** 3) * (1 - .10 * y ** 6); c = t - e * (.0015 + ln * (1 - y) * (1 - .18 * x * x) + .0012 * x * x * y) + sd * x * w; h, n, _, _ = bv.ray_cast(Vector((c + up * .02) * (s, 1, 1)), Vector(-up * (s, 1, 1)), .04); p = np.array(h) if h else c * (s, 1, 1)
+                    V.append(p + up * (s, 1, 1) * (.00045 + .0004 * (1 - x ** 4) + .0004 * y ** 3))
+            F += [(n0 + j * nu + i, n0 + j * nu + i + 1, n0 + (j + 1) * nu + i + 1, n0 + (j + 1) * nu + i) for j in range(nv - 1) for i in range(nu - 1)]
+    o = fix(mesh("nails", V, F, mt, np.asarray(V)[:, :2])); return thick(o, .0005)
+
+
+def hull(P):
+    """外まわりの凸な輪郭(反時計回り)"""
+    P = sorted(map(tuple, np.round(P, 6).tolist())); H = []
+    for Q in (P, P[::-1]):
+        h = []
+        for p in dict.fromkeys(Q):
+            while len(h) > 1 and (h[-1][0] - h[-2][0]) * (p[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (p[0] - h[-2][0]) <= 0: h.pop()
+            h.append(p)
+        H += h[:-1]
+    return np.array(H)
+
+
+def outline(ob, s, z, grow, n=400):
+    """靴の下側の輪郭を測って、底の形にする [(y, 内側x, 外側x)]。角が立たないよう、凸な輪郭を細かく刻む"""
+    P = co(ob); H = hull((P[(P[:, 0] * s > 0) & (P[:, 2] < z)] * (s, 1, 1))[:, :2]); c = H.mean(0); e = H - c; H = c + e * (1 + grow / np.linalg.norm(e, axis=1))[:, None]
+    A = H; B = np.roll(H, -1, 0); R = []
+    for y in np.linspace(H[:, 1].max() - 1e-5, H[:, 1].min() + 1e-5, n): k = (A[:, 1] - y) * (B[:, 1] - y) < 0; x = A[k, 0] + (B[k, 0] - A[k, 0]) * (y - A[k, 1]) / (B[k, 1] - A[k, 1]); R.append((y, x.min() - .0975, x.max() - .0975))
+    return R
+
+
+def body_part(name, m, mt, keep):
+    """素体のうち、服から出る所だけ(隠れた所は消して、突き抜けを無くす)"""
+    ob = mesh(name, m["V"], m["F"], mt, m["V"][:, [0, 2]] + m["V"][:, [1]] * .7); sub(ob, 3); setco(ob, body.sculpt(co(ob), nrm(ob), m=m)); P = co(ob); bm = bmesh.new(); bm.from_mesh(ob.data); k = keep(P)
+    bm.verts.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[v for v in bm.verts if not k[v.index]], context="VERTS"); bm.to_mesh(ob.data); bm.free(); ob.data.update(); return ob
