@@ -1,0 +1,272 @@
+[
+ {
+  "id": "c25a",
+  "prompt": "A person is hit in the chest and is knocked backwards, falling down.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c25b",
+  "prompt": "A person is hit in the chest and is knocked backwards, falling down.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c25c",
+  "prompt": "A person is hit in the chest and is knocked backwards, falling down.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c26a",
+  "prompt": "A person gestures politely with an open hand as if inviting.",
+  "sec": 5,
+  "seed": 42
+ },
+ {
+  "id": "c26b",
+  "prompt": "A person gestures politely with an open hand as if inviting.",
+  "sec": 5,
+  "seed": 7
+ },
+ {
+  "id": "c26c",
+  "prompt": "A person gestures politely with an open hand as if inviting.",
+  "sec": 5,
+  "seed": 123
+ },
+ {
+  "id": "c27a",
+  "prompt": "A person lies on the floor, then gets up slowly.",
+  "sec": 5,
+  "seed": 42
+ },
+ {
+  "id": "c27b",
+  "prompt": "A person lies on the floor, then gets up slowly.",
+  "sec": 5,
+  "seed": 7
+ },
+ {
+  "id": "c27c",
+  "prompt": "A person lies on the floor, then gets up slowly.",
+  "sec": 5,
+  "seed": 123
+ },
+ {
+  "id": "c28a",
+  "prompt": "A person reaches forward with right hand.",
+  "sec": 3,
+  "seed": 42
+ },
+ {
+  "id": "c28b",
+  "prompt": "A person reaches forward with right hand.",
+  "sec": 3,
+  "seed": 7
+ },
+ {
+  "id": "c28c",
+  "prompt": "A person reaches forward with right hand.",
+  "sec": 3,
+  "seed": 123
+ },
+ {
+  "id": "c30a",
+  "prompt": "A person runs fast and leaps upward.",
+  "sec": 5,
+  "seed": 42
+ },
+ {
+  "id": "c30b",
+  "prompt": "A person runs fast and leaps upward.",
+  "sec": 5,
+  "seed": 7
+ },
+ {
+  "id": "c30c",
+  "prompt": "A person runs fast and leaps upward.",
+  "sec": 5,
+  "seed": 123
+ },
+ {
+  "id": "c31a",
+  "prompt": "A person shoots downward with both hands alternately.",
+  "sec": 6,
+  "seed": 42
+ },
+ {
+  "id": "c31b",
+  "prompt": "A person shoots downward with both hands alternately.",
+  "sec": 6,
+  "seed": 7
+ },
+ {
+  "id": "c31c",
+  "prompt": "A person shoots downward with both hands alternately.",
+  "sec": 6,
+  "seed": 123
+ },
+ {
+  "id": "c34a",
+  "prompt": "A person stands upright, adjusts collar.",
+  "sec": 3,
+  "seed": 42
+ },
+ {
+  "id": "c34b",
+  "prompt": "A person stands upright, adjusts collar.",
+  "sec": 3,
+  "seed": 7
+ },
+ {
+  "id": "c34c",
+  "prompt": "A person stands upright, adjusts collar.",
+  "sec": 3,
+  "seed": 123
+ },
+ {
+  "id": "c35a",
+  "prompt": "A person pulls both arms down forcefully.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c35b",
+  "prompt": "A person pulls both arms down forcefully.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c35c",
+  "prompt": "A person pulls both arms down forcefully.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c36a",
+  "prompt": "A person conducts with one hand like an orchestra.",
+  "sec": 6,
+  "seed": 42
+ },
+ {
+  "id": "c36b",
+  "prompt": "A person conducts with one hand like an orchestra.",
+  "sec": 6,
+  "seed": 7
+ },
+ {
+  "id": "c36c",
+  "prompt": "A person conducts with one hand like an orchestra.",
+  "sec": 6,
+  "seed": 123
+ },
+ {
+  "id": "c37a",
+  "prompt": "A person glances to the side.",
+  "sec": 3,
+  "seed": 42
+ },
+ {
+  "id": "c37b",
+  "prompt": "A person glances to the side.",
+  "sec": 3,
+  "seed": 7
+ },
+ {
+  "id": "c37c",
+  "prompt": "A person glances to the side.",
+  "sec": 3,
+  "seed": 123
+ },
+ {
+  "id": "c38a",
+  "prompt": "A person strikes the ground once with a staff.",
+  "sec": 3,
+  "seed": 42
+ },
+ {
+  "id": "c38b",
+  "prompt": "A person strikes the ground once with a staff.",
+  "sec": 3,
+  "seed": 7
+ },
+ {
+  "id": "c38c",
+  "prompt": "A person strikes the ground once with a staff.",
+  "sec": 3,
+  "seed": 123
+ },
+ {
+  "id": "c39a",
+  "prompt": "A person shoots with right hand.",
+  "sec": 5,
+  "seed": 42
+ },
+ {
+  "id": "c39b",
+  "prompt": "A person shoots with right hand.",
+  "sec": 5,
+  "seed": 7
+ },
+ {
+  "id": "c39c",
+  "prompt": "A person shoots with right hand.",
+  "sec": 5,
+  "seed": 123
+ },
+ {
+  "id": "c40a",
+  "prompt": "A person loses balance.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c40b",
+  "prompt": "A person loses balance.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c40c",
+  "prompt": "A person loses balance.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c41a",
+  "prompt": "A person runs and jumps across a gap, lands.",
+  "sec": 5,
+  "seed": 42
+ },
+ {
+  "id": "c41b",
+  "prompt": "A person runs and jumps across a gap, lands.",
+  "sec": 5,
+  "seed": 7
+ },
+ {
+  "id": "c41c",
+  "prompt": "A person runs and jumps across a gap, lands.",
+  "sec": 5,
+  "seed": 123
+ },
+ {
+  "id": "c42a",
+  "prompt": "A person pushes both palms forward with great effort.",
+  "sec": 6,
+  "seed": 42
+ },
+ {
+  "id": "c42b",
+  "prompt": "A person pushes both palms forward with great effort.",
+  "sec": 6,
+  "seed": 7
+ },
+ {
+  "id": "c42c",
+  "prompt": "A person pushes both palms forward with great effort.",
+  "sec": 6,
+  "seed": 123
+ }
+]

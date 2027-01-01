@@ -1,0 +1,272 @@
+[
+ {
+  "id": "c01a",
+  "prompt": "A person stands still with both hands resting on a stand in front.",
+  "sec": 5,
+  "seed": 42
+ },
+ {
+  "id": "c03a",
+  "prompt": "A person walks forward confidently.",
+  "sec": 5,
+  "seed": 42
+ },
+ {
+  "id": "c03b",
+  "prompt": "A person walks forward confidently.",
+  "sec": 5,
+  "seed": 7
+ },
+ {
+  "id": "c03c",
+  "prompt": "A person walks forward confidently.",
+  "sec": 5,
+  "seed": 123
+ },
+ {
+  "id": "c05a",
+  "prompt": "A person bows deeply from the waist.",
+  "sec": 5,
+  "seed": 42
+ },
+ {
+  "id": "c05b",
+  "prompt": "A person bows deeply from the waist.",
+  "sec": 5,
+  "seed": 7
+ },
+ {
+  "id": "c05c",
+  "prompt": "A person bows deeply from the waist.",
+  "sec": 5,
+  "seed": 123
+ },
+ {
+  "id": "c06a",
+  "prompt": "A person thrusts right palm forward.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c06b",
+  "prompt": "A person thrusts right palm forward.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c06c",
+  "prompt": "A person thrusts right palm forward.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c07a",
+  "prompt": "A person stays bowed and tilts a staff forward with one hand.",
+  "sec": 5,
+  "seed": 42
+ },
+ {
+  "id": "c07b",
+  "prompt": "A person stays bowed and tilts a staff forward with one hand.",
+  "sec": 5,
+  "seed": 7
+ },
+ {
+  "id": "c07c",
+  "prompt": "A person stays bowed and tilts a staff forward with one hand.",
+  "sec": 5,
+  "seed": 123
+ },
+ {
+  "id": "c09a",
+  "prompt": "A person looks up, then looks forward.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c09b",
+  "prompt": "A person looks up, then looks forward.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c09c",
+  "prompt": "A person looks up, then looks forward.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c10a",
+  "prompt": "A person is bowing, then straightens up.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c10b",
+  "prompt": "A person is bowing, then straightens up.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c10c",
+  "prompt": "A person is bowing, then straightens up.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c12a",
+  "prompt": "A person stands still.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c13a",
+  "prompt": "A person stands still, balancing slightly.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c14a",
+  "prompt": "A person runs and jumps up onto a high platform.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c14b",
+  "prompt": "A person runs and jumps up onto a high platform.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c14c",
+  "prompt": "A person runs and jumps up onto a high platform.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c15a",
+  "prompt": "A person points with one hand.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c15b",
+  "prompt": "A person points with one hand.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c15c",
+  "prompt": "A person points with one hand.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c16a",
+  "prompt": "A person shoots with both hands alternately.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c16b",
+  "prompt": "A person shoots with both hands alternately.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c16c",
+  "prompt": "A person shoots with both hands alternately.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c17a",
+  "prompt": "A person jumps down, lands in a crouch, spreads both arms wide.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c17b",
+  "prompt": "A person jumps down, lands in a crouch, spreads both arms wide.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c17c",
+  "prompt": "A person jumps down, lands in a crouch, spreads both arms wide.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c19a",
+  "prompt": "A person takes a small side step.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c19b",
+  "prompt": "A person takes a small side step.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c19c",
+  "prompt": "A person takes a small side step.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c21a",
+  "prompt": "A person flicks dust off the fingers of one hand.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c21b",
+  "prompt": "A person flicks dust off the fingers of one hand.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c21c",
+  "prompt": "A person flicks dust off the fingers of one hand.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c22a",
+  "prompt": "A person turns body following a throw.",
+  "sec": 5,
+  "seed": 42
+ },
+ {
+  "id": "c22b",
+  "prompt": "A person turns body following a throw.",
+  "sec": 5,
+  "seed": 7
+ },
+ {
+  "id": "c22c",
+  "prompt": "A person turns body following a throw.",
+  "sec": 5,
+  "seed": 123
+ },
+ {
+  "id": "c23a",
+  "prompt": "A person runs forward and swings both arms apart.",
+  "sec": 5,
+  "seed": 42
+ },
+ {
+  "id": "c23b",
+  "prompt": "A person runs forward and swings both arms apart.",
+  "sec": 5,
+  "seed": 7
+ },
+ {
+  "id": "c23c",
+  "prompt": "A person runs forward and swings both arms apart.",
+  "sec": 5,
+  "seed": 123
+ }
+]

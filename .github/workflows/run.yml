@@ -1,0 +1,47 @@
+name: run
+on:
+  workflow_dispatch:
+    inputs:
+      tag: {required: true}
+      script: {required: true}
+      parts: {default: '["all"]'}
+      args: {default: ''}
+      base: {description: '前のReleaseから持ってくる物(タグ:ファイル,...)', default: ''}
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.parts) }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FACE_KEY: ${{ secrets.FACE_KEY }}
+      TAG: ${{ inputs.tag }}
+      SCRIPT: ${{ inputs.script }}
+      ARGS: ${{ inputs.args }}
+      BASE: ${{ inputs.base }}
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: bcache
+        uses: actions/cache@v4
+        with: {path: blender, key: blender-5.0.1-linux-x64}
+      - if: steps.bcache.outputs.cache-hit != 'true'
+        run: |
+          for u in https://download.blender.org/release https://mirrors.ocf.berkeley.edu/blender/release https://ftp.nluug.nl/pub/graphics/blender/release; do
+            curl -L -f --retry 3 -o b.tar.xz "$u/Blender5.0/blender-5.0.1-linux-x64.tar.xz" && tar -xf b.tar.xz && break
+            rm -rf b.tar.xz blender-5.0.1-linux-x64
+          done
+          mv blender-5.0.1-linux-x64 blender
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libegl1 libegl-mesa0 libgl1-mesa-dri libgles2
+      - run: |
+          gh release create "$TAG" --title "$TAG" --notes run 2>/dev/null || true
+          mkdir -p out base
+          for b in ${BASE//,/ }; do gh release download "${b%%:*}" -p "${b#*:}" -D base --clobber; done
+          for g in base/*.gpg; do [ -f "$g" ] && gpg --batch --quiet --pinentry-mode loopback --passphrase "$FACE_KEY" -o "${g%.gpg}" -d "$g" && rm "$g"; done; true
+          ok=0; ./blender/blender -b --factory-startup --python-exit-code 1 --python "scripts/$SCRIPT.py" -- "$PART" $ARGS > "out/log_$PART.txt" 2>&1 || ok=1
+          tail -40 "out/log_$PART.txt"; f=$(echo "$PART" | tr -c "A-Za-z0-9\n" _); tar -czf - -C out . | gpg --batch --quiet --pinentry-mode loopback --passphrase "$FACE_KEY" -c -o "$f.tgz.gpg"; gh release upload "$TAG" "$f.tgz.gpg" --clobber; exit $ok
