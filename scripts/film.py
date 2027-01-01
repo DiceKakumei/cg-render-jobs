@@ -30,6 +30,10 @@ class Char:
             for k, c in (("col", O["_h"]["skin"]), ("zone", (0, 0, 0))): o.data.attributes.new(k, "FLOAT_COLOR", "POINT").data.foreach_set("color", np.tile((*c, 1), n).astype("f4"))
             for f in o.data.polygons:
                 if abs(f.center.x) < .115: f.material_index = len(o.data.materials) - 1
+            V = np.array([v.co for v in o.data.vertices]); Hv = np.array([v.co for v in O["head"].data.vertices]); E = Hv[Hv[:, 2] < Hv[:, 2].min() + .006]; z = V[:, 2]; i = np.nonzero((z > 1.495) & (abs(V[:, 0]) < .09))[0]; T = V[(z > 1.532) & (abs(V[:, 0]) < .09)]; e = E[:, :2].mean(0)
+            def ring(Q): q = Q[:, :2] - e; h = np.arctan2(q[:, 1], q[:, 0]); k = np.argsort(h); return lambda x: np.interp(x, h[k], np.hypot(*q.T)[k], period=2 * np.pi)
+            q = V[i, :2] - e; h = np.arctan2(q[:, 1], q[:, 0]); g = 1 + (np.clip(ring(E)(h) / ring(T)(h), .8, 1.2) - 1) * X.sm((z[i] - 1.495) / .04); print("首の輪 頭/体の半径", round(float(g.min()), 3), round(float(g.max()), 3), "点", len(i), len(E), len(T), flush=True)      # 体の首の上4cmを、頭の縁の太さへ寄せる(見上げると段差が見えるため)
+            for j, v in zip(i, e + q * g[:, None]): o.data.vertices[j].co.xy = v
             head_bl.attach(O, a, m, o); return Matrix()
         for o in s.obs: o.name == "B_body" and setattr(o, "hide_render", True)
         V = O["_h"]["V"]; e = V[V[:, 2] < V[:, 2].min() + .002]; c0 = (e.min(0) + e.max(0)) / 2; c0[2] = 1.54; c1 = m["warp"](np.array([(0, .0035, 1.54)]))[0]; print("首 体", c1.round(4), "頭", c0.round(4)); X_ = Matrix.Translation(c1) @ Matrix.Scale(.923, 4) @ Matrix.Translation(-c0)
@@ -281,7 +285,7 @@ D = {  # k=決めコマ(カット内の秒)
  "c45": dict(k=1.1, A=P("c45", 0, EF, 115), cam=((-22.5, -10, 32.8), (-32, -16, 32.1), 17), fx=lambda E: E.aura(5, 14, 20)),
  "c46": dict(k=1.5, B=P("c46", 0, yaw=-90, path=lambda u: (0, 0, -.5 * sm(u, .5, 2.6)), mic="L"), cam=rel("B", 50, 2., .9), fx=e46),
  "c47": dict(k=2.2, cam=DW),
- "c48": dict(k=1., A=P("c48", 0, EF, 115, face=dict(grin=.4)), cam=rel("A", -35, 1.3, .95), fx=lambda E: E.aura(4, 14, 12)),
+ "c48": dict(k=1., A=P("c48", 0, EF, 115, face=dict(grin=.4)), cam=rel("A", -35, 1.7, 1.15), fx=lambda E: E.aura(4, 14, 12)),
  "c49": dict(k=2., A=P("c49", 0, EF, 115), cam=((-36.5, -18.8, 33.3), (-30.2, -14.9, 31.8), 28), fx=e49),
  "c50": dict(k=1.6, B=P("c50", 0, b0, -90, mic="L"), cam=rel("B", 26, 1.05, 1.38), fx=lambda E: E.L.append(((-2, -2, 2.4), 45, .4))),
  "c51": dict(k=1., A=P("c51", 0, EF, 115, face=dict(grin=1)), cam=rel("A", -22, .46), fx=lambda E: E.aura(2, 10, 9)),
@@ -348,9 +352,9 @@ def fill(d, t):
     for o, q, W in zip(KEYS, (v * .8 + s * .7 + UP * .7, -v * .8 - s * .6 + UP * .8), (24, 110)): o.location = a + q.normalized() * R; o.rotation_euler = (o.location - a).to_track_quat("Z", "Y").to_euler(); o.data.energy = W * g * (R / 3) ** 2; o.data.size = R * .5
 def haze(t):
     """ビル(153.5秒)と塔(230.5秒)が落ちた後、ずっと舞う粉じん。落ちた直後が濃く、だんだん薄くなるが消えない。足元から巻く煙・高くかかる煙・カメラの近くの細かい粒"""
-    G = max(sm(t, a, a + 1.5) * (.45 + .55 * math.exp(-max(0., t - a - 1.5) / 8)) for a in (153.5, 230.5)); c = A_(cam.matrix_world.translation); w = lambda x, lo, hi: lo + (x - lo) % (hi - lo); O = []
+    G = max(sm(t, a, a + 1.5) * (.7 + .3 * math.exp(-max(0., t - a - 1.5) / 8)) for a in (153.5, 230.5)); c = A_(cam.matrix_world.translation); w = lambda x, lo, hi: lo + (x - lo) % (hi - lo); O = []
     if G < .01: return O
-    for n, x0, x1, ym, L, z0, z1, r0, r1, a, sd in ((130, -32, 24, 11, 9., .2, 4.5, .7, 3.2, 1.3, 301), (30, -60, 26, 13, 21., 3., 12., 5., 10., .7, 302)):
+    for n, x0, x1, ym, L, z0, z1, r0, r1, a, sd in ((130, -32, 24, 11, 9., .2, 4.5, .7, 3.2, 2.2, 301), (30, -60, 26, 13, 21., 3., 12., 5., 10., 1.6, 302)):
         g = np.random.default_rng(sd); q = (t / L + g.random(n)) % 1; x = w(g.uniform(x0, x1, n) + .35 * t, x0, x1); y = g.uniform(-ym, ym, n) + .5 * np.sin(t * .3 + g.uniform(0, 6, n)); rr = (r0 + (r1 - r0) * q) * g.uniform(.7, 1.2, n)
         P = np.stack([x, y, np.array([ab.ground(u, v) for u, v in zip(x, y)]) + z0 + (z1 - z0) * q * g.uniform(.5, 1, n) + rr * .5], 1); d = np.linalg.norm(P - c, axis=1); O.append((P, rr, G * a * np.sin(np.pi * q) * X.sm((d - rr - 1.) / 4), g.uniform(0, 50, n) + t * .06))
     g = np.random.default_rng(303); f = A_(cam.matrix_world.to_3x3() @ Vector((0, 0, -1))); m = c + f * 5; P = m + w(g.uniform(-4, 4, (400, 3)) + A_((.25, .05, .06)) * t - m, -4, 4); d = (P - c) @ f
