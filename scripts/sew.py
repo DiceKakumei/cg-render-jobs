@@ -242,11 +242,18 @@ def blend(arm, A, B, t):
     for n, (l, q) in B.items(): pb = arm.pose.bones[n]; pb.rotation_mode = "QUATERNION"; l0, q0 = A.get(n, (l, q)); pb.location = l0.lerp(l, t); pb.rotation_quaternion = q0.slerp(q, t)
 
 
+def along(K, t):
+    """K=[(時刻, 向き)...] を順に通る。節ごとに、ゆっくり出てゆっくり着く"""
+    for (a, p), (b, q) in zip(K, K[1:]):
+        if t <= b: x = (t - a) / (b - a); return p.slerp(q, x * x * (3 - 2 * x))
+    return K[-1][1]
+
+
 def grab(arm): return {pb.name: (pb.location.copy(), (pb.rotation_quaternion if pb.rotation_mode == "QUATERNION" else pb.matrix_basis.to_quaternion()).copy()) for pb in arm.pose.bones if not pb.name.startswith("coat_")}
 
 
-def bake(arm, core, names, poses, start, f0=1, path=None, run=24, quality=8, wide=False, follow=None):
-    """poses=[grab(arm), ...](1コマ1つ)に合わせて布を計算する。頭に run コマ、立ち姿 start からの助走。返り値 (コマ, 点, 3)。path があれば npz に焼く"""
+def bake(arm, core, names, poses, start, f0=1, path=None, run=24, quality=8, wide=False, follow=None, via=None):
+    """poses=[grab(arm), ...](1コマ1つ)に合わせて布を計算する。頭に run コマ、立ち姿 start からの助走。返り値 (コマ, 点, 3)。path があれば npz に焼く。via={骨: [(助走の割合, 向き), ...]}: 助走でまっすぐ行かず、途中に通す向き"""
     sc = bpy.context.scene; t0 = time.time(); act = arm.animation_data.action if arm.animation_data else None
     if act: arm.animation_data.action = None
     for pb in arm.pose.bones: pb.matrix_basis = Matrix()
@@ -258,7 +265,10 @@ def bake(arm, core, names, poses, start, f0=1, path=None, run=24, quality=8, wid
     for i in range(1, run + len(poses) + 1):
         t = min(1., (i - 1) / max(1, run)); p = poses[max(0, i - run - 1)]; d = go * (.5 - t ** 3 + t ** 4 / 2)
         if t < 1: p = {**p, "hips": (p["hips"][0] - d, p["hips"][1])}
-        blend(arm, {**s0, "hips": (p["hips"][0], s0["hips"][1])}, p, t * t * (3 - 2 * t)); follow(); sc.frame_set(i)
+        blend(arm, {**s0, "hips": (p["hips"][0], s0["hips"][1])}, p, t * t * (3 - 2 * t))
+        if t < 1:
+            for n, k in (via or {}).items(): arm.pose.bones[n].rotation_quaternion = along([(0., s0[n][1]), *k, (1., p[n][1])], t)
+        follow(); sc.frame_set(i)
         if i > run: out.append(ev(core).astype("f4"))
     out = np.array(out); pn = np.array([v.groups[k].weight for v in core.data.vertices for k in range(len(v.groups)) if v.groups[k].group == core.vertex_groups["pin"].index]); report(f"{core.name} 最後のコマ 当たりの面{sum(len(o.data.polygons) for o in cols)}", D := inside(out[-1], cols)); where(out[-1], cols, D)
     print("@布", core.name, "点", len(out[0]), "固定した点(重さ1)", int((pn > .99).sum()), "弱く留めた点", int((pn <= .99).sum()), "コマ", run, "+", len(poses), "秒", round(time.time() - t0), "1コマの最大の動きmm", round(1000 * float(np.linalg.norm(np.diff(out, axis=0), axis=2).max())) if len(out) > 1 else 0, "いちばん低い点m", round(float(out[-1][:, 2].min()), 3)); assert np.isfinite(out).all() and abs(out).max() < 6, "布が飛んだ"

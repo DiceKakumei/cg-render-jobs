@@ -1,4 +1,4 @@
-"""Bのコートの確認(着衣)。part=形の名前[+old]。stand / mic / onehand / onehand60(腕は下から60度まで) / turn / walk / cut(film での使い方の例)。old=骨の鎖だけの前の作り方"""
+"""Bのコートの確認(着衣)。part=形の名前[+old]。stand / mic / onehand / onehand60(腕は下から60度まで) / turn / walk / cut(film での使い方の例) / c05・c10・c37(左手でマイクを持つ)・c83(右手)=film と同じ動き・手の位置・助走。old=骨の鎖だけの前の作り方"""
 import bpy, math, sys, pathlib
 import numpy as np
 from mathutils import Matrix, Vector
@@ -44,9 +44,17 @@ elif what == "cut":                                             # film での使
         sc.frame_set(F0 + i); sew.blend(arm, {}, p, 1.); bpy.context.view_layer.update(); K.swing(arm, {})
         if i in (0, 23): x = PB["hips"].matrix.translation; shoot(f"f{i:02d}", (-.8, -1, .12), (x.x, x.y, .80))
     sys.exit()
+elif what[1:].isdigit():
+    import ai_motion, cg_retarget; sc.render.fps = 30; R = cg_retarget.Rig(arm); c = ai_motion.load_kimodo(f"motion/rigcheck/{what}.npz"); P = []; V["diagL"] = (.7, -1, .12); h = PB["hips"]; G = (R.head["middle1.L"] - R.head["hand.L"]).length - .012
+    for f in [c.frames[0]] * 24 + c.frames[:46]:
+        W, q, _ = R.pose(c, f); R.apply(W, q); bpy.context.view_layer.update()
+        if what != "c83": F = W["hips"] @ Vector((0, -1, 0)); F.z = 0; F.normalize(); L = Vector((0, 0, 1)).cross(F); T = h.head + F * .24 + L * .326 - (F - Vector((0, 0, .12))).normalized() * G; T.z = 1.016 / arm.scale[0] + .12 * G; sew.reach(arm, "L", T)   # film.py の grip("L") と同じ手首の位置
+        for g in rig.NF[:4]: [rot(f"{g}{i}.{'R' if what == 'c83' else 'L'}", (0, 1, 0), d_ if what != "c83" else -d_) for i, d_ in ((1, 55), (2, 60), (3, 30))]
+        P.append(sew.grab(arm))
+    P = K.shot(arm, obs, P, str(out / f"bake_{what}.npz"), 1, 24)
 else: setpose(globals()["p_" + what]); P = [sew.grab(arm)] * 40
 if old: st = {}
-elif what != "stand": K.bake(arm, P, str(out / f"bake_{what}.npz"), run=36 if what[:4] in ("oneh", "walk") else 24, hands=what != "walk", up="L" if what[:4] == "oneh" else ""); K.use(obs, str(out / f"bake_{what}.npz"))
+elif what != "stand" and not what[1:].isdigit(): K.bake(arm, P, str(out / f"bake_{what}.npz"), run=36 if what[:4] in ("oneh", "walk") else 24, hands=what != "walk", up="L" if what[:4] == "oneh" else ""); K.use(obs, str(out / f"bake_{what}.npz"))
 if what == "walk":
     if not old:
         q = np.array([v.co.z for v in bpy.data.objects["core_B_coat"].data.shape_keys.key_blocks["rest"].data]) < .402; Z = np.load(out / "bake_walk.npz")["core"][:, q, 2]; print("@すそ walk 設計0.390 平均の高さ", Z.mean().round(3), "いちばん低いコマ", Z.mean(1).min().round(3), "いちばん高いコマ", Z.mean(1).max().round(3), "点の最大", Z.max().round(3))
@@ -55,7 +63,7 @@ if what == "walk":
         if i % 9 == 4: x = PB["hips"].matrix.translation; shoot(f"f{i:02d}", (-.8, -1, .12), (x.x, x.y, .80))
 else:
     if old: [K.swing(arm, st) for _ in range(60)]
-    elif what != "stand": sew.blend(arm, {}, P[-1], 1.); sc.frame_set(40); K.swing(arm, {})
+    elif what != "stand": sew.blend(arm, {}, P[-1], 1.); sc.frame_set(len(P)); K.swing(arm, {})
     bpy.context.view_layer.update(); co = bpy.data.objects["B_coat"]; D = np.empty(len(co.data.vertices) * 3)
     (co.data.attributes["design"].data.foreach_get("vector", D) if "design" in co.data.attributes else co.data.vertices.foreach_get("co", D)); D = D.reshape(-1, 3); Z = sew.ev(co)[:, 2]; h = D[:, 2] < .402; print("@すそ", part, *(f"{n} {Z[h & q].mean():.3f}" for n, q in (("前", D[:, 1] < -.08), ("横", (abs(D[:, 1]) < .06) & (abs(D[:, 0]) > .2)), ("後ろ", D[:, 1] > .15), ("左", D[:, 0] > .15), ("中央", (abs(D[:, 0]) < .06) & (D[:, 1] > 0)), ("右", D[:, 0] < -.15))))
     print("@右手の高さm", round(PB["hand.R"].tail.z, 3)); [shoot(n, d) for n, d in V.items()]
