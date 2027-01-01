@@ -167,9 +167,20 @@ def calm(arm, poses, keep=.25):
     return [{**p, **{n: (p[n][0], s[n][1].slerp(p[n][1], keep)) for n in A}} for p in poses]
 
 
+def gate(arm, pose):
+    """コートの外へ出ている手の、助走の通り道 {骨: [(助走の割合, 向き)]}。下ろした手はコートの内側にあるので、まっすぐ上げると布を突き抜ける。体の中央の前あきを通して前へ出し、それから目的の位置へ(前身頃は腕の外側へ押しのけられる)"""
+    sew.blend(arm, {}, pose, 1.); bpy.context.view_layer.update(); PB = arm.pose.bones; h, c = PB["hips"], PB["chest"]; F = c.matrix.to_3x3() @ c.bone.matrix_local.to_3x3().inverted() @ Vector((0, -1, 0)); F.z = 0; F.normalize(); L = Vector((0, 0, 1)).cross(F); O = []; K = {}
+    for n in "LR":
+        d = PB[f"hand.{n}"].head - h.head; f = d @ F
+        if f > .10 and math.hypot(d @ L / .24, f / .17) > 1: O.append(n)   # .24・.17=垂れたコートの横・前の内寸。下ろした手は、前へ .10 か 1 のどちらかに届かない(film の動き45カットの頭で確認)
+    for t, x, y, z in ((.35, .08, -.20, .95), (.60, .06, -.36, 1.04)) if O else ():
+        start(arm); [sew.reach(arm, n, (x if n == "L" else -x, y, z)) for n in O]; [K.setdefault(f"{b}.{n}", []).append((t, PB[f"{b}.{n}"].rotation_quaternion.copy())) for n in O for b in ("upper_arm", "forearm")]
+    print("@前あきを通す手", "".join(O) or "なし"); return K
+
+
 def bake(arm, poses, path, f0=1, run=24, hands=True, up=""):
     """1カットぶんのコートを計算して焼く。poses=[sew.grab(arm)...](1コマ1つ)。hands=False は手との当たりを外す(歩き・走り)。up="L"・"R"・"LR": 横へ上げる腕。その腕の上に布を乗せて留める"""
-    c, follow = lift(arm, up) if up else (bpy.data.objects["core_B_coat"], None); out = sew.bake(arm, c, COLS if hands else COLS[:2], poses, start(arm), f0, path, run, follow=follow)
+    via = gate(arm, poses[0]) if hands and not up else {}; c, follow = lift(arm, up) if up else (bpy.data.objects["core_B_coat"], None); out = sew.bake(arm, c, COLS if hands else COLS[:2], poses, start(arm), f0, path, max(run, 32) if via else run, follow=follow, via=via)
     if up: bpy.data.objects.remove(c)
     return out
 
@@ -177,7 +188,7 @@ def bake(arm, poses, path, f0=1, run=24, hands=True, up=""):
 def shot(arm, obs, poses, path, f0=1, pre=0, walk=False, up=""):
     """film 用: 1カットの姿勢の列を渡すと、コートを焼いて使える状態にし、描くときに当てる姿勢の列(助走を除く)を返す。
     poses=[sew.grab(arm)...](1コマ1つ)。頭の pre コマは、カットの前の動き(助走)。f0=カットの最初のコマ番号。walk=歩き・走り(腕の振りを抑え、手との当たりを外す)。up=横へ上げる腕。
-    助走の目安(30fps): 止まった姿 pre=0、歩き・走り pre=24。立ち姿から最初の姿勢・速さまでの24コマ(歩き・腕を上げるカットは36コマ)は、ここで別に足す。使い方の例は t_coat.py の cut"""
+    助走の目安(30fps): 止まった姿 pre=0、歩き・走り pre=24。立ち姿から最初の姿勢・速さまでの24コマ(歩き・腕を上げるカットは36コマ、手がコートの外へ出ているカットは前あきを通して32コマ。自動)は、ここで別に足す。使い方の例は t_coat.py の cut"""
     assert 0 <= pre < len(poses); poses = calm(arm, poses) if walk else list(poses); bake(arm, poses, path, f0 - pre, 36 if up or walk else 24, not walk, up); use(obs, path); return poses[pre:]
 
 
@@ -309,7 +320,7 @@ def build(arm, mf):
         # 下えり(前の端から外へ折り返す)・ポケットのふた・袖・ボタン
         vs = np.linspace(-.185, .30, 26); wd = lambda v: float(np.interp(v, [-.2, -.10, -.085, 0, .15, .30], [.15, .23, .285, .255, .150, .004])); q = [(wd(v) * w, v, s) for v in vs for w in np.linspace(0, 1, 9)]; P = np.array([coat(u, v, s_, .0075 + .006 * math.sin(math.pi * min(1, u / (wd(v) + 1e-6)))) for u, v, s_ in q]).reshape(26, 9, 3); obs.append(bind_coat(C.fix(sheet(f"B_clapel{s}", P, wool, None, .0030, s < 0)), arm, q))
         q = [(u, v, s) for v in np.linspace(.375, .425, 5) for u in np.linspace(.15, .29, 10)]; obs.append(bind_coat(C.fix(sheet(f"B_cflap{s}", np.array([coat(*x, .0035) for x in q]).reshape(5, 10, 3), wool, None, .0026, s < 0)), arm, q))
-        an = np.linspace(0, 2 * math.pi, 41); vv = np.concatenate([np.linspace(0, .07, 7)[:-1], np.linspace(.07, 1, 40)]); q = [(0, v, s) for v in vv for a in an]; P = np.array([slv(v, a, s) for v in vv for a in an]).reshape(len(vv), 41, 3); sl = sheet(f"B_csleeve{s}", P, wool, red, .0032, s > 0); obs.append(bind_coat(sl, arm, q, "w"))
+        an = np.linspace(0, 2 * math.pi, 41); vv = np.concatenate([np.linspace(0, .07, 7)[:-1], np.linspace(.07, 1, 40)]); q = [(0, v, s) for v in vv for a in an]; P = np.array([slv(v, a, s) for v in vv for a in an]).reshape(len(vv), 41, 3); sl = sheet(f"B_csleeve{s}", P, wool, red, .0032, s > 0); [setattr(f, "material_index", 0) for f in sl.data.polygons if f.center.z > 1.]; obs.append(bind_coat(sl, arm, q, "w"))
         for i in range(3): a = 2.0; p = slv(.90 + .026 * i, a, s, .001); n = np.array((s * .35, .9, 0)); obs.append(bind_coat(C.knob(f"B_cs{s}{i}", p, n, .0078, .003, cb), arm, [(0, .92, s)], "w"))
     for i, v in enumerate((.315, .435)): p = coat(.035, v, 1, .002); n = coat(.035, v, 1, .01) - p; obs.append(bind_coat(C.knob(f"B_cb{i}", p, n, .0125, .0045, cb), arm, [(.035, v, 1)]))
     def kring(u): t = -2.42 + 4.84 * u; c = math.cos(t); return (.084 * math.copysign(abs(math.sin(t)) ** .95, t), .008 + (.084 if c > 0 else .074) * c, 1.490 - .020 * max(0, -c)), np.array((math.sin(t), c * .9, 0)) / math.hypot(math.sin(t), c * .9)
