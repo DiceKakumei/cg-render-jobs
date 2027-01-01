@@ -1,10 +1,10 @@
 """全85カットの配置表と描画。 -- <part> [幅] [サンプル]
 part: c01 (決めコマ) / c01@1.5 (カット内の秒) / 「+」でつなぐ / all3of12 (決めコマを12組に分けた3組目)
 座標: 交差点の中心=原点、+X=画面の右(B側)、-X=左(A側)、カメラは -Y 側。人の向き yaw: 90=+X、-90=-X、0=-Y(手前)、180=+Y(奥)"""
-import bpy, json, math, re, sys, time, pathlib
+import bpy, bmesh, json, math, re, sys, time, pathlib
 import numpy as np
 from mathutils import Matrix, Vector, Quaternion
-H = pathlib.Path(__file__).parent; sys.path[:0] = [str(H)]; import ab_city as ab, fx_lib as X, ai_motion as AM, cg_retarget as T, cg_hands as HA, body, rig, cloth_a, cloth_bf, sew, head_a, head_b, head_bl, mic_stand
+H = pathlib.Path(__file__).parent; sys.path[:0] = [str(H)]; import ab_city as ab, fx_lib as X, ai_motion as AM, cg_retarget as T, cg_hands as HA, body, rig, cloth_a, cloth_bf, sew, head_a, head_b, head_bl, face_bl, mic_stand
 PART, *opt = sys.argv[sys.argv.index("--") + 1:]; RW = int(opt[0]) if opt else 640; SP = int(opt[1]) if len(opt) > 1 else 12
 SEC = [4, 3, 4, 3, 4, 3, 4, 4, 3, 3, 4, 3, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 4, 2, 3, 4, 4, 2, 3, 4, 5, 4, 3, 2, 3, 5, 2, 2, 4, 3, 4, 5, 4, 4, 2, 3, 4, 2, 4, 4, 3, 4, 3, 4, 3, 4, 4, 5, 4, 4, 6, 4, 2, 4, 5, 4, 5, 3, 5, 3, 3, 3, 3, 4, 4, 4, 3, 2, 4, 4, 4, 3, 3, 3, 5]
 IDS = [f"c{i + 1:02d}" for i in range(85)]; START = dict(zip(IDS, np.cumsum([0] + SEC).tolist())); assert sum(SEC) == 300
@@ -15,18 +15,24 @@ CURL = dict(fist=(75, 95, 55), grip=(52, 64, 46))
 
 class Char:
     def __init__(s, who):
-        K, HM = (cloth_a, head_a) if who == "A" else (cloth_bf, head_b); m = getattr(K, "base", body.build)(); s.who, s.K = who, K; s.arm = a = rig.armature(m, who); s.obs = K.build(a, m); O = s.O = head_bl.build(HM.P, HM.LOOK, keys=getattr(HM, "KEYS", head_bl.M.KEYS))
+        K, HM = (cloth_a, head_a) if who == "A" else (cloth_bf, head_b); m = getattr(K, "base", body.build)(); s.who, s.K = who, K; s.arm = a = rig.armature(m, who); s.obs = K.build(a, m); O = s.O = face_bl.build(who, HM.LOOK, rest=getattr(HM, "REST", {}))
         G, g = HM.strands(O["_h"]); O["hair"] = head_bl.curves("hair_" + who, G, g, head_bl.hair_mat("hair_" + who, *getattr(HM, "HAIR", ((.011, .010, .011), (.72, .43, .17)))))
         if hasattr(HM, "extra"): HM.extra(O)
         nk = [o for o in s.obs if o.type == "MESH" and "head" in o.vertex_groups and max(v.co.z for v in o.data.vertices) > 1.585 and "coat" not in o.name and "collar" not in o.name]; s.fit = s.neck(O, a, m, nk); print(who, "首をつなぐ相手", [o.name for o in nk], flush=True)
-        s.all = [o for o in [*s.obs, *[v for k, v in O.items() if not k.startswith("_")]] if o.type != "ARMATURE"]; s.R = T.Rig(a); s.S = a.scale[0]; s.st = {}; s.clips = {}; s.skin = [o for o in s.obs if o.type == "MESH" and len(o.data.vertices) > 2000]; a.hide_render = True; a.rotation_mode = "XYZ"
+        s.all = [o for o in [*[o for o in s.obs if o.name != "B_body"], *[v for k, v in O.items() if not k.startswith("_")]] if o.type != "ARMATURE"]; s.R = T.Rig(a); s.S = a.scale[0]; s.st = {}; s.clips = {}; s.skin = [o for o in s.obs if o.type == "MESH" and len(o.data.vertices) > 2000]; a.hide_render = True; a.rotation_mode = "XYZ"
         me = bpy.data.meshes.new("horn"); V, F, _ = X.join([X.horn((x, -.01, 1.77), (0, 0, 1), (x * 12, 0, .1), .34) for x in (-.05, .05)]); me.from_pydata(V.tolist(), [], F); s.horn = h = bpy.data.objects.new("horn_" + who, me); bpy.context.scene.collection.objects.link(h); h.parent, h.parent_type, h.parent_bone = a, "BONE", "head"; b = a.data.bones["head"]
         h.matrix_parent_inverse = (a.matrix_world @ b.matrix_local @ Matrix.Translation((0, b.length, 0))).inverted() @ s.fit; h.visible_camera = h.visible_glossy = h.visible_diffuse = False; h.hide_render = True      # 落ちる影にだけ出る角
 
     def neck(s, O, a, m, nk):
-        """頭をつなぐ。頭は男性の首の高さ(1.592)で作ってあるので、Bは女性の体の首の輪へ縮めて下ろす"""
-        if s.who == "A": head_bl.attach(O, a, m, nk[0] if nk else None); return Matrix()
-        V = np.array([v.co for v in next(o for o in s.obs if o.name.startswith("B_body")).data.vertices]); H0 = np.array([v.co for v in O["head"].data.vertices]); mid = lambda Q: (Q.min(0) + Q.max(0)) / 2; c1 = mid(V[V[:, 2] > V[:, 2].max() - .004]); c0 = mid(H0[H0[:, 2] < H0[:, 2].min() + .004]); k = .923; X_ = Matrix.Translation(c1 - (0, 0, .003)) @ Matrix.Scale(k, 4) @ Matrix.Translation(-c0); print("首 体の輪", c1.round(4), "頭の輪", c0.round(4))
+        """頭(首の下の縁 z=1.540)をつなぐ。Aは体の首をそこで切って重みも合わせる。Bは女性の体へ縮めて下ろす(継ぎ目はシャツのえりの中)"""
+        if s.who == "A":
+            o = nk[0]; bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z > 1.5405 and abs(v.co.x) < .115], context="VERTS"); bm.to_mesh(o.data); bm.free(); n = len(o.data.vertices); o.data.materials.append(O["head"].data.materials[0])
+            for k, c in (("col", O["_h"]["skin"]), ("zone", (0, 0, 0))): o.data.attributes.new(k, "FLOAT_COLOR", "POINT").data.foreach_set("color", np.tile((*c, 1), n).astype("f4"))
+            for f in o.data.polygons:
+                if abs(f.center.x) < .115: f.material_index = len(o.data.materials) - 1
+            head_bl.attach(O, a, m, o); return Matrix()
+        for o in s.obs: o.name == "B_body" and setattr(o, "hide_render", True)
+        V = O["_h"]["V"]; e = V[V[:, 2] < V[:, 2].min() + .002]; c0 = (e.min(0) + e.max(0)) / 2; c0[2] = 1.54; c1 = m["warp"](np.array([(0, .0035, 1.54)]))[0]; print("首 体", c1.round(4), "頭", c0.round(4)); X_ = Matrix.Translation(c1) @ Matrix.Scale(.923, 4) @ Matrix.Translation(-c0)
         head_bl.attach(O, a, body.build()); O["head"].data.transform(X_, shape_keys=True)
         for n, o in O.items():
             if not n.startswith("_") and o is not O["head"] and o.parent_type == "BONE": o.matrix_parent_inverse = o.matrix_parent_inverse @ X_
@@ -255,7 +261,7 @@ D = {  # k=決めコマ(カット内の秒)
  "c25": dict(k=1.35, A=P("c25", 1.1, yaw=152, tilt=(-30, 0), path=lambda u: (*lerp((-33, -5.5), (-37.6, -14.8), sm(u, .9, 1.7)), .15 + .22 * sm(u, .9, 1.7) + .75 * math.sin(math.pi * sm(u, .9, 1.7)))), cam=((-28.5, -4.5, 1.7), (-36.4, -12.4, 1.3), 46), fx=e25),
  "c26": dict(k=2.3, B=P("c26", 0, (-.3, -1.), -75, mic="L"), cam=rel("B", 28, 2.3, 1.)),
  "c27": dict(k=2.6, A=P("c27", 0, (-39.9, -14.7, .37), 20, hd=-98), cam=((-39.9, -12.6, 1.57), (-40.1, -14.7, 1.02), 40), fx=e27),
- "c28": dict(k=1.5, A=P("c28", 0, (-40.1, -14.9, .37), 0), cam=((-38.3, -14.7, 1.95), (-40.1, -15.1, 1.6), 48), fx=e28),
+ "c28": dict(k=1.5, A=P("c28", 0, (-40.1, -14.9, .37), 0), cam=((-38.9, -14.75, 1.85), (-40.1, -15.0, 1.55), 60), fx=e28),
  "c29": dict(k=1.8, cam=((10, -2.6, 1.7), (-30, 1, 4.5), 54)),
  "c30": dict(k=2., A=P("c30", 0, yaw=90, tilt=(0, -55), path=lambda u: (-25 + 3.2 * u, -11.9, 2 + 8.1 * u)), cam=((-8, -2, 1.6), (-18.8, -12.4, 16.5), 36), fx=e30),
  "c31": dict(k=2.2, A=P("c31", 0, RF, 137), cam=((-5.5, -10.5, 37.2), (-15.5, -15.6, 35.2), 42), fx=lambda E: shots(E, (0, 2, .1), (3, -2, .1))),
@@ -342,13 +348,13 @@ def fill(d, t):
     for o, q, W in zip(KEYS, (v * .8 + s * .7 + UP * .7, -v * .8 - s * .6 + UP * .8), (24, 110)): o.location = a + q.normalized() * R; o.rotation_euler = (o.location - a).to_track_quat("Z", "Y").to_euler(); o.data.energy = W * g * (R / 3) ** 2; o.data.size = R * .5
 def haze(t):
     """ビル(153.5秒)と塔(230.5秒)が落ちた後、ずっと舞う粉じん。落ちた直後が濃く、だんだん薄くなるが消えない。足元から巻く煙・高くかかる煙・カメラの近くの細かい粒"""
-    G = max(sm(t, a, a + 1.5) * (.35 + .65 * math.exp(-max(0., t - a - 1.5) / 6)) for a in (153.5, 230.5)); c = A_(cam.matrix_world.translation); w = lambda x, lo, hi: lo + (x - lo) % (hi - lo); O = []
+    G = max(sm(t, a, a + 1.5) * (.45 + .55 * math.exp(-max(0., t - a - 1.5) / 8)) for a in (153.5, 230.5)); c = A_(cam.matrix_world.translation); w = lambda x, lo, hi: lo + (x - lo) % (hi - lo); O = []
     if G < .01: return O
-    for n, x0, x1, ym, L, z0, z1, r0, r1, a, sd in ((130, -32, 24, 11, 9., .2, 4.5, .7, 3.2, .30, 301), (30, -60, 26, 13, 21., 3., 12., 5., 10., .16, 302)):
+    for n, x0, x1, ym, L, z0, z1, r0, r1, a, sd in ((130, -32, 24, 11, 9., .2, 4.5, .7, 3.2, 1.3, 301), (30, -60, 26, 13, 21., 3., 12., 5., 10., .7, 302)):
         g = np.random.default_rng(sd); q = (t / L + g.random(n)) % 1; x = w(g.uniform(x0, x1, n) + .35 * t, x0, x1); y = g.uniform(-ym, ym, n) + .5 * np.sin(t * .3 + g.uniform(0, 6, n)); rr = (r0 + (r1 - r0) * q) * g.uniform(.7, 1.2, n)
         P = np.stack([x, y, np.array([ab.ground(u, v) for u, v in zip(x, y)]) + z0 + (z1 - z0) * q * g.uniform(.5, 1, n) + rr * .5], 1); d = np.linalg.norm(P - c, axis=1); O.append((P, rr, G * a * np.sin(np.pi * q) * X.sm((d - rr - 1.) / 4), g.uniform(0, 50, n) + t * .06))
     g = np.random.default_rng(303); f = A_(cam.matrix_world.to_3x3() @ Vector((0, 0, -1))); m = c + f * 5; P = m + w(g.uniform(-4, 4, (400, 3)) + A_((.25, .05, .06)) * t - m, -4, 4); d = (P - c) @ f
-    O.append((P, g.uniform(.004, .013, 400), np.where(d > 1.2, min(1., G * 1.6) * .8, 0.), g.uniform(0, 50, 400))); return O
+    O.append((P, g.uniform(.005, .022, 400), np.where(d > 1.2, min(1., G * 1.6) * .8, 0.), g.uniform(0, 50, 400))); return O
 
 
 CAMS = {}

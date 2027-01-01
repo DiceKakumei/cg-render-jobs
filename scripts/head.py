@@ -26,10 +26,10 @@ IM, IE = 5, 8                                             # 口・目の切れ�
 
 P0 = dict(girth=1., occ=1., crown=1., jaw=1., chin=0., cheek=0., hollow=0., face=1.,           # 首の太さ(体のgirthと同じ値), あごの幅, あご先の突き出し(m), 頬骨, 頬のこけ, 顔の幅
           ex=.0315, ey=-.0952, cin=16, cout=44, up=.0052, lo=.0044, tilt=.0018, lidpk=.88, lidfl=.75, bz=1.7035, crease=.0046, cdep=.0010, bag=.0004, sock=0.,
-          tip=.0185, tipz=0., hump=0., nw=1., bw=1., alar=1., mw=24, ul=.0066, ll=.0085, lipb=1., mz=0., naso=.0006, brow=.0015, smile=0., wz=(), wx=(), wy=(), wn=(), ear=1., eart=(.0700, .006, 1.672), earo=27.)
+          tip=.0185, tipz=0., hump=0., nw=1., bw=1., alar=1., mw=24, ul=.0066, ll=.0085, lipb=1., mz=0., naso=.0006, brow=.0015, smile=0., wz=(), wx=(), wy=(), wn=(), rbf=(), ear=1., eart=(.0700, .006, 1.672), earo=27.)
 EX = dict(blink=0., wide=0., jaw=0., grin=0., teeth=0., frown=0., raise_=0., smile=0.)   # 表情
 KEYS = dict(close_eyes=dict(blink=1.), mouth_open=dict(jaw=1.), grin=dict(grin=1.), clench=dict(teeth=1., frown=1.), surprise=dict(wide=1., raise_=1., jaw=.55))
-HINGE = np.array((0, -.004, 1.660))
+HINGE = np.array((0, -.034, 1.656))                       # あごの関節(耳の穴のすぐ前)
 
 ss = lambda x: (lambda t: t * t * (3 - 2 * t))(np.clip(x, 0., 1.))
 ga = lambda x, c, s: np.exp(-((x - c) / s) ** 2)
@@ -71,11 +71,16 @@ def grid(P):
 
 
 def warp(P, V, k=1.):
-    """顔立ちの寄せ: 高さzごとの 上下のずれ wz・横の倍率 wx・前後のずれ wy・鼻だけの前後 wn [(z, 値)..]。首の輪は動かさない"""
-    if not len(P["wz"]): return V
-    x, y, z = V.T; f = ss(-y / .05) * k; g = ss((-y + .02) / .05) * k
-    def at(k): a = np.array(sorted(P[k])); return spline(a[:, 0], a[:, 1], np.clip(z, a[0, 0], a[-1, 0]))
-    return np.stack([x * (1 + (at("wx") - 1) * g), y + (at("wy") * np.exp(-(x / .060) ** 2) + (at("wn") * np.exp(-np.abs(x / .0125) ** 2.4) if len(P["wn"]) else 0)) * f, z + at("wz") * f], 1)
+    """顔立ちの寄せ。高さごとの 上下 wz・横の倍率 wx・前後 wy・鼻だけの前後 wn [(z, 値)..] のあと、目印の点へなめらかに引く rbf=[(点, 重み)..]。k=0(首の輪)は動かさない"""
+    if len(P["wz"]):
+        x, y, z = V.T; f = ss(-y / .05) * k; g = ss((-y + .02) / .05) * k
+        def at(q): a = np.array(sorted(P[q])); return spline(a[:, 0], a[:, 1], np.clip(z, a[0, 0], a[-1, 0]))
+        V = np.stack([x * (1 + (at("wx") - 1) * g), y + (at("wy") * np.exp(-(x / .060) ** 2) + (at("wn") * np.exp(-np.abs(x / .0125) ** 2.4) if len(P["wn"]) else 0)) * f, z + at("wz") * f], 1)
+    for c, w in P["rbf"]: V = V + (phi(V, np.array(c)) @ np.array(w)) * (k if np.isscalar(k) else k[:, None])
+    return V
+
+
+phi = lambda a, b: np.exp(-((a[:, None] - b[None]) ** 2).sum(2) / .024 ** 2) + .35 * np.exp(-((a[:, None] - b[None]) ** 2).sum(2) / .009 ** 2)   # 広い寄せと細かい寄せ
 
 
 def lidline(P, e, u):
@@ -100,7 +105,7 @@ def build(P=None, e=None):
     w = at(nk, [.011, .0105, .0115, .0122, .0122, .0115, .0100, .0092, .0084, .0100, .012]) * (P["nw"] + (P["bw"] - P["nw"]) * ss((n - .2) / .35)); sh = np.exp(-(X0 / w) ** 2.4); Y -= pr * sh; Z += dz * sh
     al = ga(X0, .0135 * P["nw"], .0046) * ga(n, .17, .105) * P["alar"]; Y -= .0072 * al; X += .0016 * al
     Y += .0022 * ga(X0, .0205 * P["nw"], .0030) * ga(n, .16, .13); Y -= .0012 * ga(X0, .0045, .0035) * ga(n, .20, .06)
-    no = ga(X0, .0066 * P["nw"], .0032) * ga(n, .075, .045); Z += .0070 * no; Y += .0015 * no; red += .9 * no
+    no = ga(X0, .0066 * P["nw"], .0032) * ga(n, .075, .045); Z += .0085 * no; Y += .0018 * no; nos = no; red += .9 * no
     # 人中・ほうれい線・あごのくぼみ
     Y += .0011 * ga(X0, 0, .0026) * ga(Z0, 1.6270, .0062) - .0006 * ga(X0, .0050, .0022) * ga(Z0, 1.6270, .0062)
     nl = X0 - (.0205 + (1.640 - Z0) * .42); Y += (P["naso"] + .0022 * e["grin"] + .0012 * e["teeth"]) * ga(nl, 0, .0028) * ss((1.648 - Z0) / .010) * ss((Z0 - 1.604) / .012) * front
@@ -136,7 +141,7 @@ def build(P=None, e=None):
     id_ = np.arange(R * C).reshape(R, C); se = (c[0] > P["cin"]) & (c[0] < P["cout"]); sm = c[0] < mw
     for a, on in ((re, se), (rm, sm)):
         id_[a + 1, ~on] = id_[a, ~on]
-    Vl = [np.stack([X, Y, Z], -1).reshape(-1, 3)]; V = Vl[0]; reg = dict(red=red.ravel(), lip=lip.ravel(), row=np.broadcast_to(ss((r - 1) / 9.), (R, C)).ravel(), x0=X0.ravel(), z0=Z0.ravel(), y0=G[..., 1].ravel(), wj=wj.ravel(), inner=np.zeros(R * C)); Rg = {k: [v] for k, v in reg.items()}
+    Vl = [np.stack([X, Y, Z], -1).reshape(-1, 3)]; V = Vl[0]; reg = dict(red=red.ravel(), lip=lip.ravel(), nos=nos.ravel(), wl=wl.ravel(), idx=np.arange(R * C), row=np.broadcast_to(ss((r - 1) / 9.), (R, C)).ravel(), x0=X0.ravel(), z0=Z0.ravel(), y0=G[..., 1].ravel(), wj=wj.ravel(), inner=np.zeros(R * C)); Rg = {k: [v] for k, v in reg.items()}
     F = [(id_[a, b], id_[a, b + 1], id_[a + 1, b + 1], id_[a + 1, b]) for a in range(R - 1) if a not in (re, rm) for b in range(C - 1)]
     def add(p, like, inner):
         i0 = sum(map(len, Vl)); Vl.append(np.asarray(p, float))
@@ -159,7 +164,9 @@ def build(P=None, e=None):
     V = np.concatenate(Vl); reg = {k: np.concatenate(v) for k, v in Rg.items()}; N = len(V); mir = np.where(np.abs(V[:, 0]) < 1e-9, np.arange(N), np.arange(N) + N)
     F += [tuple(mir[i] for i in reversed(q)) for q in list(F)]; V2 = np.concatenate([V, V * (-1, 1, 1)]); F = [q for q in F if len(set(q)) == len(q)]
     use = np.zeros(2 * N, bool); use[np.fromiter((i for q in F for i in q), int)] = True; new = np.cumsum(use) - 1
-    return dict(V=warp(P, V2[use], np.r_[reg["row"], reg["row"]][use] if len(reg["row"]) == N else reg["row"][use]), F=[tuple(int(new[i]) for i in q) for q in F], reg={k: np.r_[v, v][use] for k, v in reg.items()}, P=P, e=e, id=new[id_], grid=(rm, re), eye=np.array((P["ex"], P["ey"], 1.681)), S=np.stack([X, Y, Z], -1))
+    V2 = warp(P, V2, np.tile(reg["row"], 2)); q = V2[:N]; w_ = reg["wl"][:R * C] * (reg["inner"][:R * C] == 0); y_ = P["ey"] - .0134 * np.sqrt(np.clip(1 - ((q[:R * C, 0] - P["ex"]) / .0190) ** 2 - ((q[:R * C, 2] - 1.681) / .0150) ** 2, .02, 1))
+    dy = (y_ - q[:R * C, 1]) * w_ if len(P["rbf"]) else np.zeros(R * C); V2[:, 1] += np.tile(dy[reg["idx"].astype(int)], 2)   # 寄せたあと、まぶたを目の玉に沿わせ直す
+    return dict(V=V2[use], F=[tuple(int(new[i]) for i in q) for q in F], reg={k: np.r_[v, v][use] for k, v in reg.items()}, P=P, e=e, id=new[id_], grid=(rm, re), eye=np.array((P["ex"], P["ey"], 1.681)), S=np.stack([X, Y, Z], -1))
 
 
 def patch(P3):
@@ -227,6 +234,14 @@ def eye(pupil=.0022):
     y = np.where(k, ir - .0011 + .0009 * (rr / IR) ** 2 - .0012 * ss((pupil - rr) / .0003), d); rb = np.r_[rr, ER * np.sin(np.linspace(np.pi / 2, .05, 12))]; yb = np.r_[y, -ER * np.cos(np.linspace(np.pi / 2, .05, 12))]
     rc = np.linspace(.0002, IR + .0009, 18); yc = np.sqrt(ER ** 2 - rc ** 2) + .0012 * (1 - ss(rc / (IR + .0009)) ** .9) + .00006
     a = np.arange(64) / 64 * 2 * np.pi; f = lambda r, y_: patch(np.stack([np.outer(r, np.cos(a)), -np.repeat(y_[:, None], 64, 1), np.outer(r, np.sin(a))], -1)); return [f(rb, yb), f(rc, yc)]
+
+
+def caruncle(h):
+    """目頭の赤い肉と目尻のふさぎ(まぶたと眼球のすきまを埋める小さな玉)"""
+    u, v = np.meshgrid(np.linspace(.05, np.pi - .05, 10), np.arange(14) / 14 * 2 * np.pi, indexing="ij"); S = np.stack([np.sin(u) * np.cos(v), -np.cos(u), np.sin(u) * np.sin(v)], -1); re = h["grid"][1]; ps = []
+    for c, r_, sx in ((h["P"]["cin"], (.0034, .0030, .0026), 1), (h["P"]["cout"], (.0036, .0034, .0024), -1)):
+        p = h["V"][h["id"][re, c]]; V, F = patch(S * r_ + p + (sx * .0016, .0044, 0)); ps.append((V, [f[::-1] for f in F]))
+    return mirror(*join(ps))
 
 
 def check(h):
