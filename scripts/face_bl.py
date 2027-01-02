@@ -9,7 +9,7 @@ DEG = 21.                                                    # M.jaw_move の1�
 
 def skin_mat(col, hgt, oil=1.):
     """oil=皮脂のつや(1=A、Bは化粧をしているので弱く)"""
-    m, t, out, N, mth, mix = nodes("skin"); co = N("TexCoord").outputs["Object"]; at = lambda n: N("Attribute", attribute_name=n)
+    m, t, out, N, mth, mix = nodes("skin"); at = lambda n: N("Attribute", attribute_name=n); co = at("rp").outputs["Vector"]      # 動かす前の位置。今の位置で模様を作ると、頭が動くたび毛穴が流れる
     def img(p, raw):
         i = bpy.data.images.load(str(p)); i.colorspace_settings.name = "Non-Color" if raw else "sRGB"; i.pack(); return N("TexImage", {"Vector": N("UVMap", uv_map="uv").outputs[0]}, image=i, interpolation="Cubic" if raw else "Linear").outputs[0]
     z = N("SeparateColor", {0: at("zone").outputs["Color"]}).outputs; lip, inn, tex = z[0], z[1], z[2]; c = mix(tex, at("col").outputs["Color"], img(col, False)); c = mix(inn, c, (.30, .055, .045, 1))
@@ -17,8 +17,8 @@ def skin_mat(col, hgt, oil=1.):
     wr = N("TexNoise", {"Vector": N("Mapping", {"Vector": co, "Scale": (1., .25, .12)}).outputs[0], "Scale": 900., "Detail": 3.}).outputs[0]; fine = mth("ADD", mth("MULTIPLY", mth("SMOOTH_MIN", por, .55, .2), mth("SUBTRACT", 1., mth("MULTIPLY", lip, .9))), mth("ADD", mth("MULTIPLY", n2, .55), mth("MULTIPLY", mth("MULTIPLY", wr, lip), 1.6)))
     c = mix(1., c, mix(n1, (.86, .80, .78, 1), (1.16, 1.20, 1.20, 1)), "MULTIPLY"); big = N("Bump", {"Height": mix(tex, (.5, .5, .5, 1), img(hgt, True)), "Strength": 1., "Distance": .002}).outputs[0]; bm = lambda s: N("Bump", {"Height": fine, "Strength": s, "Distance": .00013 + .00009 * oil, "Normal": big}).outputs[0]
     ro = lambda k: mth("MULTIPLY", mth("SUBTRACT", mth("ADD", .47, mth("MULTIPLY", mth("SUBTRACT", n1, .5), .12)), mth("ADD", mth("MULTIPLY", lip, .12), mth("MULTIPLY", inn, .25))), k)
-    b = N("BsdfPrincipled", {"Base Color": c, "Roughness": ro(1.35 - .20 * oil), "Normal": bm(.35 + .35 * oil), "Subsurface Weight": 1., "Subsurface Radius": (1., .56, .355), "Subsurface Scale": .0016 - .0004 * oil, "IOR": 1.4, "Specular IOR Level": .32 + .08 * oil}, subsurface_method="RANDOM_WALK_SKIN")
-    b.inputs["Coat Weight"].default_value = .25 + .05 * oil; b.inputs["Coat IOR"].default_value = 1.4; t.links.new(ro(.80 - .03 * oil), b.inputs["Coat Roughness"]); t.links.new(bm(1.), b.inputs["Coat Normal"]); t.links.new(b.outputs[0], out.inputs[0]); return m
+    b = N("BsdfPrincipled", {"Base Color": c, "Roughness": ro(1.35 - .20 * oil), "Normal": bm(.35 + .60 * oil), "Subsurface Weight": 1., "Subsurface Radius": (1., .56, .355), "Subsurface Scale": .0016 - .0004 * oil, "IOR": 1.4, "Specular IOR Level": .32 + .08 * oil}, subsurface_method="RANDOM_WALK_SKIN")
+    b.inputs["Coat Weight"].default_value = .25 + .05 * oil; b.inputs["Coat IOR"].default_value = 1.4; t.links.new(ro(.80 - .03 * oil), b.inputs["Coat Roughness"]); t.links.new(bm(1. + .4 * oil), b.inputs["Coat Normal"]); t.links.new(b.outputs[0], out.inputs[0]); return m
 
 
 def tear_mat():
@@ -51,6 +51,7 @@ def build(who, lk, base="base", seed=3, rest=None):
     uv = np.zeros((len(me.loops), 2), np.float32); uv[:nb * 4] = D["UV"].reshape(-1, 2); me.uv_layers.new(name="uv").data.foreach_set("uv", uv.ravel())
     inn = np.r_[np.zeros(n), np.where(np.arange(n, len(V)) < n + 8 * 64, .35, 1.), np.zeros(ne)]; lip = np.r_[D["lip"], np.zeros(len(V) - n + ne)]; tex = np.r_[np.ones(n), np.zeros(len(V) - n + ne)]; col = np.concatenate([D["base"][src], D["EC"]])
     for nm, a in (("col", col), ("zone", np.c_[lip, inn, tex])): q = me.attributes.new(nm, "FLOAT_COLOR", "POINT"); q.data.foreach_set("color", np.c_[a, np.ones(len(W))].astype(np.float32).ravel())
+    me.attributes.new("rp", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", np.asarray(W, np.float32).ravel())
     def key(o, name, co): k = o.shape_key_add(name=name, from_mix=False); k.slider_max = 1.5; k.value = 0.; k.data.foreach_set("co", np.asarray(co, np.float32).ravel())
     def keyed(o, f): o.shape_key_add(name="Basis"); [key(o, k, f(k)) for k in keys]
     keyed(sk, lambda k: np.concatenate([V + keys[k][src], EV])); sd = sk.modifiers.new("s", "SUBSURF"); sd.levels, sd.render_levels = 0, 2; sd.uv_smooth = "NONE"

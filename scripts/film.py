@@ -12,6 +12,8 @@ A_ = lambda p: np.array(p, float); UP = Vector((0, 0, 1)); sm = lambda t, a, b: 
 PICK = json.loads((H.parent / "motion/picks.json").read_text()); PICK.update(c11="motion/gpx/gp_1a.npz")
 CURL = dict(fist=(75, 95, 55), grip=(52, 64, 46))
 
+NECK = .028      # Aの頭を下げる量。あご先から鎖骨のくぼみまで、男性の平均は身長の約4.9%(ANSUR II)。元は約6.3%で首が長かった
+
 
 class Char:
     def __init__(s, who):
@@ -39,23 +41,30 @@ class Char:
         from mathutils.kdtree import KDTree
         bm = bmesh.new(); bm.from_mesh(o.data); tree = BVHTree.FromBMesh(bm); bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z > 1.5405 and abs(v.co.x) < .3], context="VERTS"); bm.to_mesh(o.data); bm.free()
         hd = O["head"]; bm = bmesh.new(); bm.from_mesh(hd.data); sk = list(bm.verts)[-384:]; assert max(v.co.z for v in sk) < 1.5405; bmesh.ops.delete(bm, geom=sk, context="VERTS")      # 継ぎ目をかくす帯は要らなくなる
-        E = [v for v in bm.verts if v.is_boundary and v.co.z < 1.5405]; assert len(E) == 128, len(E); c = sum((v.co for v in E), Vector()) / 128; E.sort(key=lambda v: math.atan2(v.co.y - c.y, v.co.x - c.x)); K = A_([v.co for v in E]); u = (K - A_(c)) * (1, 1, 0); r0 = np.hypot(*u.T[:2]); u /= r0[:, None]
+        rp, SH, dz = bm.verts.layers.float_vector["rp"], bm.verts.layers.shape.values(), Vector((0, 0, NECK))
+        E = [v for v in bm.verts if v.is_boundary and v.co.z < 1.5405]
+        for v in bm.verts:
+            v.co -= dz
+            for l in SH: v[l] = v[l] - dz
+        for k_, q in O.items():
+            if not k_.startswith("_") and q is not hd: q.location.z -= NECK
+        assert len(E) == 128, len(E); c = sum((v.co for v in E), Vector()) / 128; E.sort(key=lambda v: math.atan2(v.co.y - c.y, v.co.x - c.x)); K = A_([v.co for v in E]); u = (K - A_(c)) * (1, 1, 0); r0 = np.hypot(*u.T[:2]); u /= r0[:, None]
         def ring(z, old): h = [tree.ray_cast(Vector((c.x, c.y, z)), Vector(q), .11)[3] for q in u]; return A_([b if a is None else a for a, b in zip(h, old)])
-        rb = ring(1.535, r0); k = r0 / rb; print("首の輪 頭/体の半径", k.min().round(3), k.max().round(3), flush=True); Z = np.linspace(1.534, 1.420, 20); Q = [K]; r = rb
-        for z in Z: r = ring(z, r); Q.append(A_((c.x, c.y, 0)) + u * (r * (1 + (k - 1) * sm(z, 1.485, 1.54)))[:, None] + (0, 0, z))
+        zt = 1.540 - NECK; rb = ring(zt - .005, r0); k = r0 / rb; print("首の輪 頭/体の半径", k.min().round(3), k.max().round(3), flush=True); Z = np.linspace(zt - .006, 1.420, 20); Q = [K]; r = rb
+        for z in Z: r = ring(z, r); Q.append(A_((c.x, c.y, 0)) + u * (r * (1 + (k - 1) * sm(z, zt - .055, zt)))[:, None] + (0, 0, z))
         Q = np.stack(Q)
         for _ in range(4): Q[1:-1] = .25 * Q[:-2] + .5 * Q[1:-1] + .25 * Q[2:]
-        cl, zn = (bm.verts.layers.float_color[n] for n in ("col", "zone")); SH = bm.verts.layers.shape.values(); C0 = A_([v[cl] for v in E]); C1 = C0.mean(0); rows = [E]
+        cl, zn = (bm.verts.layers.float_color[n] for n in ("col", "zone")); C0 = A_([v[cl] for v in E]); C1 = C0.mean(0); rows = [E]
         for v in bm.verts:
-            if v.co.z < 1.58: q = v[zn].copy(); q[2] *= sm(v.co.z, 1.54, 1.58); v[zn] = q      # 写真の肌から1色の肌へ、ふちの上4cmで移す
+            if v.co.z < zt + .04: q = v[zn].copy(); q[2] *= sm(v.co.z, zt, zt + .04); v[zn] = q      # 写真の肌から1色の肌へ、ふちの上4cmで移す
         for i, q in enumerate(Q[1:]):
             rows.append([bm.verts.new(p) for p in q])
             for v, a_ in zip(rows[-1], C0 + (C1 - C0) * min(1, i / 6)):
-                v[cl] = a_; v[zn] = (0, 0, 0, 1)
+                v[cl] = a_; v[zn] = (0, 0, 0, 1); v[rp] = v.co + dz
                 for l in SH: v[l] = v.co
         for a_, b in zip(rows, rows[1:]):
             for i in range(128): f = bm.faces.new((a_[i - 1], b[i - 1], b[i], a_[i])); f.smooth = True
-        N_ = [v for v in bm.verts if 1.515 < v.co.z < 1.575 and not v.is_boundary]; C_ = [v.co.copy() for v in N_]; w_ = [sm(v.co.z, 1.575, 1.555) for v in N_]      # うなじの深い横じわが継ぎ目に見えるので、ふちの前後をならす
+        N_ = [v for v in bm.verts if zt - .025 < v.co.z < zt + .035 and not v.is_boundary]; C_ = [v.co.copy() for v in N_]; w_ = [sm(v.co.z, zt + .035, zt + .015) for v in N_]      # うなじの深い横じわが継ぎ目に見えるので、ふちの前後をならす
         for _ in range(12): bmesh.ops.smooth_vert(bm, verts=N_, factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
         for v, q, w in zip(N_, C_, w_):
             dl = (v.co - q) * w; v.co = q + dl
@@ -63,7 +72,7 @@ class Char:
         bm.verts.index_update(); ri, pi = [v.index for v in E], A_([[v.index for v in w] for w in rows[1:]]).astype(int); bm.to_mesh(hd.data); bm.free(); hd.data.update(); head_bl.attach(O, a, m, o)
         kd = KDTree(len(o.data.vertices)); [kd.insert(v.co, v.index) for v in o.data.vertices]; kd.balance(); gn = lambda ob, i: {ob.vertex_groups[g.group].name: g.weight for g in ob.data.vertices[i].groups}; RW_ = [gn(hd, i) for i in ri]
         for w, z in zip(pi, Z):
-            f = sm(z, 1.49, 1.54)
+            f = sm(z, zt - .05, zt)
             for i, e in zip(w, RW_):
                 i = int(i); b = gn(o, kd.find(hd.data.vertices[i].co)[1]); [g.remove([i]) for g in hd.vertex_groups]
                 for n in {*b, *e}: (hd.vertex_groups.get(n) or hd.vertex_groups.new(name=n)).add([i], b.get(n, 0) * (1 - f) + e.get(n, 0) * f, "REPLACE")
