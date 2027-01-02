@@ -389,7 +389,7 @@ def frame(c, u):
     for w, s in CH.items():
         s.show(w in d)
         if w in d:
-            if w == "B": s.coat(c, *((0., SEC[IDS.index(c)]) if mov else (u, u)), t, d[w])
+            if w == "B": s.coat(c, *((0., SEC[IDS.index(c)]) if mov else (0. if c in ("c05", "c10") else u, u)), t, d[w])      # おじぎは立った姿から布を計算しないと、布が体に沈む
             s.pose(u, t, **d[w])
     b = d.get("B"); [setattr(o, "hide_render", not (b and b.get("mic"))) for o in MICS]
     if not move and not CAMS.get(c): CAMS[c] = clear(c, d, *(cm(d, u) if callable(cm) else cm))

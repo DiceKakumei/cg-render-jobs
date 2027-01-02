@@ -169,7 +169,8 @@ def calm(arm, poses, keep=.25):
 
 def gate(arm, pose):
     """コートの外へ出ている手の、助走の通り道 {骨: [(助走の割合, 向き)]}。下ろした手はコートの内側にあるので、まっすぐ上げると布を突き抜ける。体の中央の前あきを通して前へ出し、それから目的の位置へ(前身頃は腕の外側へ押しのけられる)"""
-    sew.blend(arm, {}, pose, 1.); bpy.context.view_layer.update(); PB = arm.pose.bones; h, c = PB["hips"], PB["chest"]; F = c.matrix.to_3x3() @ c.bone.matrix_local.to_3x3().inverted() @ Vector((0, -1, 0)); F.z = 0; F.normalize(); L = Vector((0, 0, 1)).cross(F); O = []; K = {}
+    sew.blend(arm, {}, pose, 1.); bpy.context.view_layer.update(); PB = arm.pose.bones; h, c = PB["hips"], PB["chest"]; L = c.matrix.to_3x3() @ c.bone.matrix_local.to_3x3().inverted() @ Vector((1, 0, 0)); L.z = 0; L.normalize(); F = L.cross(Vector((0, 0, 1)))   # 前は胸の左右の向きから出す(深いおじぎでは、胸の前が真下や後ろを向く)
+    O = []; K = {}
     for n in "LR":
         d = PB[f"hand.{n}"].head - h.head; f = d @ F
         if f > .10 and math.hypot(d @ L / .24, f / .17) > 1: O.append(n)   # .24・.17=垂れたコートの横・前の内寸。下ろした手は、前へ .10 か 1 のどちらかに届かない(film の動き45カットの頭で確認)
@@ -315,6 +316,9 @@ def build(arm, mf):
     for _ in range(2): H = G.copy(); H[1:-1] = .25 * G[:-2] + .5 * G[1:-1] + .25 * G[2:]; G[8:24] = H[8:24]                                     # 肩の縁の角を丸める
     Q = [(u, v, s) for v in rowsv for u, s in zip(us, ss)]; co_ = sheet("B_coat", G, wool, red, .0042, False); i = G.shape[1] * 40 + 28; n = np.array(C.nrm(co_)[i])
     if n @ (G[40, 28] * (1, 1, 0)) < 0: bpy.data.objects.remove(co_); co_ = sheet("B_coat", G, wool, red, .0042, True)
+    for f in co_.data.polygons:                                 # 裏地: 肩の上と、上げた腕の下に当たる脇は黒(布がめくれても赤が表に出ない)
+        x, y, z = f.center
+        if z > 1.40 or abs(x) > .20 and abs(y) < .055 and 1.17 < z < 1.21: f.material_index = 0
     obs.append(bind_coat(co_, arm, Q)); ct = C.tree(co_)
     for s in S2:
         # 下えり(前の端から外へ折り返す)・ポケットのふた・袖・ボタン
