@@ -145,7 +145,7 @@ class Ground:
         for f in clip.frames:
             W, hips, P = R.pose(clip, f); fingers(W, P, len(Q) / clip.fps); Q.append((W, P))
         way = lambda W, P: (*P["hips"], *(W["hips"] @ Vector((0, -1, 0))), *H.grip_at(R, W, P, "R"), *P["upper_arm.L"], *P["upper_arm.R"], *P["foot.L"], *P["toe.L"], *P["foot.R"], *P["toe.R"]); s.way = np.array([way(*q) for q in Q]).reshape(-1, 9, 3)      # 腰・正面の向き・右手で握る点・肩・足(stand が先の動きを見るのに使う)
-        n = len(Q); s.up, s.dn = np.zeros(n), np.zeros(n); s.foot, s.hand, s.knee = ({d: np.zeros((n, 3)[:k]) for d in "LR"} for k in (2, 2, 1)); put = lambda p, W, P: sh.put(p, R, W, P); cp = lambda q: (dict(q[0]), {k: v.copy() for k, v in q[1].items()})
+        n = len(Q); s.up, s.dn = np.zeros(n), np.zeros(n); s.foot, s.hand, s.knee, s.arm = ({d: np.zeros((n, 3)[:k]) for d in "LR"} for k in (2, 2, 1, 2)); put = lambda p, W, P: sh.put(p, R, W, P); cp = lambda q: (dict(q[0]), {k: v.copy() for k, v in q[1].items()})
         for d in "LR":
             S = np.stack([put("foot." + d, *q) for q in Q]); z = S[..., 2].min(1); low = S[..., 2] < np.maximum(z, 0)[:, None] + .015; D = np.diff(S[..., :2], axis=0); v = np.where(low[1:] & low[:-1], np.linalg.norm(D, axis=2), 9.); j = v.argmin(1); v = v.min(1) * s.fps; on = (v < .45) & (z[1:] < .05) & (z[:-1] < .05)
             K = []
@@ -159,7 +159,11 @@ class Ground:
         s.rest = {}      # 床についた手が止まっている区間。体から出すときも、区間の間は同じ向き・同じ量にして、手を床の同じ点に置く
         for d in "LR":
             p = np.array([q[1]["hand." + d] for q in Q])[:, :2]; v = np.r_[0, np.linalg.norm(np.diff(p, axis=0), axis=1)] * s.fps; s.rest[d] = [k for k in runs((s.near[d] > .99) & (v < .6)) if k[1] - k[0] >= 4]
-            for i, e in s.rest[d]: x = np.arange(n); c_ = np.clip(x, i, e); w = ss(1 - abs(x - c_) / 8)[:, None]; s.hand[d][:, :2] += w * ((p[i:e + 1].min(0) + p[i:e + 1].max(0)) / 2 - p[c_])
+            for i, e in s.rest[d]:
+                x = np.arange(n); c_ = np.clip(x, i, e); w = ss(1 - abs(x - c_) / 8)[:, None]; s.hand[d][:, :2] += w * ((p[i:e + 1].min(0) + p[i:e + 1].max(0)) / 2 - p[c_])
+                a = (s.way[i:e + 1, 3] - s.way[i:e + 1, 4]).mean(0) * (1, 1, 0) * (1 if d == "L" else -1); a /= np.linalg.norm(a) + 1e-9; hit = lambda u: np.array([sh.push(R, *Q[j], put("hand." + d, *Q[j]) + (*s.hand[d][j, :2], 0.) + a * u) for j in range(i, e + 1)])
+                if (hit(0.) @ a).mean() < -.02:      # 体の下を横切って反対側へ出る手は、腕が体を貫く。肩のある側の床につき、ひじも外へ向け、離れて0.5秒たってから1秒かけて元の動きへ戻す
+                    u = next((u for u in np.arange(0., .6, .02) if abs(hit(u)).max() < .001), 0.); w = ss(1.5 - abs(x - c_) / s.fps)[:, None]; s.hand[d] += w * a * (u + .05); s.arm[d] += w * (a + (0, 0, .5)) * .5
         way_ = {}
         for r_ in range(6):      # 当てて測り直し、残りを足す。最後の2回は、ひざを回しても残った分だけ腰を上げる
             up, dn, kn, hd = np.zeros(n), np.zeros(n), {d: np.zeros(n) for d in "LR"}, {d: np.zeros((n, 3)) for d in "LR"}
@@ -189,7 +193,7 @@ class Ground:
         for n in P: P[n].z += u
         for d in "LR":
             H.limb(R, W, P, "thigh." + d, "shin." + d, "foot." + d, F[d] + Vector(g(s.foot[d]) * (lock, lock, 1.)), float(g(s.knee[d]))); w, o = float(g(s.near[d])), g(s.hand[d])
-            if w * abs(u) + np.abs(o).max() > 1e-4: H.limb(R, W, P, "upper_arm." + d, "forearm." + d, "hand." + d, h[d] + Vector((0, 0, u * (1 - w))) + Vector(o))
+            if w * abs(u) + np.abs(o).max() > 1e-4: H.limb(R, W, P, "upper_arm." + d, "forearm." + d, "hand." + d, h[d] + Vector((0, 0, u * (1 - w))) + Vector(o), pole=Vector(g(s.arm[d])))
         return u
 
 

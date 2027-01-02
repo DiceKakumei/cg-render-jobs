@@ -89,10 +89,10 @@ def arm(R, W, P, s, wrist, q_hand, pole):
     turn(R, W, P, hand, q_hand @ W[hand].inverted())
 
 
-def limb(R, W, P, a, b, c, to, swing=0.):
-    """2関節のIK。先の骨cの付け根を to へ。曲がる向きと先の骨の向きは元のまま。swing=付け根と先を結ぶ線まわりに、ひざ(ひじ)を回す角(rad)"""
+def limb(R, W, P, a, b, c, to, swing=0., pole=Vector((0, 0, 0))):
+    """2関節のIK。先の骨cの付け根を to へ。曲がる向きと先の骨の向きは元のまま。swing=付け根と先を結ぶ線まわりに、ひざ(ひじ)を回す角(rad)、pole=ひじを寄せる向き"""
     la, lb = (R.head[b] - R.head[a]).length, (R.head[c] - R.head[b]).length; S, keep, v = P[a].copy(), W[c].copy(), to - P[a]
-    d = max(abs(la - lb) + 1e-3, min(v.length, la + lb - 1e-4)); u = v.normalized(); cs = (la * la + d * d - lb * lb) / (2 * la * d); o = P[b] - S; o = Quaternion(u, swing) @ (o - u * o.dot(u)).normalized(); k = S + u * (la * cs) + o * (la * math.sqrt(max(0., 1 - cs * cs)))
+    d = max(abs(la - lb) + 1e-3, min(v.length, la + lb - 1e-4)); u = v.normalized(); cs = (la * la + d * d - lb * lb) / (2 * la * d); o = P[b] - S + pole; o = Quaternion(u, swing) @ (o - u * o.dot(u)).normalized(); k = S + u * (la * cs) + o * (la * math.sqrt(max(0., 1 - cs * cs)))
     turn(R, W, P, a, (P[b] - S).rotation_difference(k - S)); turn(R, W, P, b, (P[c] - P[b]).rotation_difference(S + u * d - P[b])); turn(R, W, P, c, keep @ W[c].inverted())
 
 
