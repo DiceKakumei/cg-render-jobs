@@ -9,11 +9,11 @@ LOOK = dict(skin=(.66, .435, .335), blush=(.66, .30, .24), shade=(.40, .24, .20)
 HAIR = ((.0040, .0038, .0046), (.0040, .0038, .0046))
 GIRTH = .94
 REST = dict(smile=1.)                                       # 基本の顔は微笑み
-EDGE = np.array([(-.13, 1.754), (-.098, 1.752), (-.080, 1.742), (-.062, 1.720), (-.054, 1.703), (-.038, 1.704), (.004, 1.706), (.016, 1.702), (.027, 1.676), (.042, 1.645), (.10, 1.630)])
+EDGE = np.array([(-.13, 1.754), (-.098, 1.752), (-.080, 1.742), (-.062, 1.720), (-.054, 1.703), (-.038, 1.704), (.004, 1.702), (.015, 1.690), (.024, 1.660), (.042, 1.638), (.10, 1.628)])
 E = hair.Edge(EDGE, ((-.055, 0), (-.040, .001), (-.024, .002), (-.010, -.002), (.004, -.001), (.020, .003), (.036, 0), (.055, 0)), band=.011, seed=4)
 LOOK["edge"] = EDGE
 CAP = np.array([(1.60, .005), (1.66, .009), (1.70, .016), (1.74, .021), (1.78, .024), (1.82, .021)])
-PART, BUN, BR = -.022, np.array((0, .092, 1.664)), np.array((.043, .033, .043))   # 分け目のx, まとめ髪の中心と半径
+PART, BUN, BR = -.019, np.array((0, .066, 1.664)), np.array((.041, .033, .041))   # 分け目のx, まとめ髪の中心と半径
 
 
 def flow(p):
@@ -22,9 +22,17 @@ def flow(p):
     fr = np.stack([.95 * s * (1 - out), .45 + .25 * out, .05 - .80 * out], 1); return hair.U(hair.U(fr) * f[:, None] + to * (1 - f)[:, None])
 
 
+def cap(q): return np.interp(q[:, 2], *CAP.T) * (1 - .45 * np.clip((q[:, 1] - .02) / .04, 0, 1))   # うしろはまとめ髪に引かれて薄い
+
+
+def over_ear(S):
+    """耳にかかる毛を、耳の上を通るように持ち上げる"""
+    S = S.copy(); lo = np.interp(S[..., 1], (-.036, -.024, .006, .015, .030, .060), (1.60, 1.691, 1.693, 1.664, 1.636, 1.60)) + np.random.default_rng(0).normal(0, .0024, (len(S), 1)); z = S[..., 2]; S[..., 2] = np.where(z < lo, lo + .08 * (lo - z), z); return S
+
+
 def strands(h, seed=11, n=2700, per=38):
     g = np.random.default_rng(seed); sk = hair.Skull(h["V"], h["F"]); p, nn = sk.roots(n, E.grow, g); u = g.random(n) ** .7; R = lambda a, b, k=n: g.uniform(a, b, k)
-    fr = np.clip((-p[:, 1] - .03) / .05, 0, 1); d = np.linalg.norm(p - BUN, axis=1); jit = g.normal(0, .10, (n, 3)); G = hair.guides(sk, p, nn, lambda q: hair.U(flow(q) + jit), d * (1.10 + .35 * fr), (.12 + .16 * fr) * (1 - .8 * np.exp(-((p[:, 0] - PART) / .012) ** 2)), .03 * np.ones(n), lambda q: (.10 + .90 * u) * np.interp(q[:, 2], *CAP.T), steps=22)
+    fr = np.clip((-p[:, 1] - .03) / .05, 0, 1); d = np.linalg.norm(p - BUN, axis=1); jit = g.normal(0, .10, (n, 3)); G = hair.guides(sk, p, nn, lambda q: hair.U(flow(q) + jit), d * (1.10 + .35 * fr), (.12 + .16 * fr) * (1 - .8 * np.exp(-((p[:, 0] - PART) / .012) ** 2)), .03 * np.ones(n), lambda q: (.10 + .90 * u) * cap(q), steps=22)
     # まとめ髪に届いたら、その表面で止める
     for i in range(1, G.shape[1]):
         q = (G[:, i] - BUN) / BR; r = np.linalg.norm(q, axis=1); hit = r < .9; G[hit, i] = (BUN + q / np.maximum(r, .3)[:, None] * BR * .9)[hit]
@@ -41,17 +49,17 @@ def strands(h, seed=11, n=2700, per=38):
         # こめかみと耳の前の、細く曲がった短い後れ毛
     for sx in (1, -1):
         for j in range(13):
-            w = np.linspace(0, 1, 22); L, A, f0, y0 = R(.030, .085, 1)[0], R(.004, .012, 1)[0], R(0, 6.28, 1)[0], R(-.060, -.020, 1)[0]; z0 = 1.722 - .35 * (y0 + .060) - .012 * g.random(); T.append(np.stack([sx * (.070 + .10 * (y0 + .060) + .006 * np.sin(np.pi * w) + .35 * A * (np.sin(5 * w + f0) - np.sin(f0)) * w), y0 - .010 * w + A * (np.sin(6.5 * w + f0) - np.sin(f0)) * np.sqrt(w), z0 - L * w], 1))
+            w = np.linspace(0, 1, 22); L, A, f0, y0 = R(.030, .085, 1)[0], R(.004, .012, 1)[0], R(0, 6.28, 1)[0], R(-.062, -.040, 1)[0]; z0 = 1.722 - .35 * (y0 + .060) - .012 * g.random(); T.append(np.stack([sx * (.070 + .10 * (y0 + .060) + .006 * np.sin(np.pi * w) + .35 * A * (np.sin(5 * w + f0) - np.sin(f0)) * w), y0 - .010 * w + A * (np.sin(6.5 * w + f0) - np.sin(f0)) * np.sqrt(w), z0 - L * w], 1))
     T = np.array(T); thin = np.r_[np.ones(18), np.full(26, .35)]; S3, _ = hair.strands(T, np.tile((1., 0, 0), (len(T), 1)), 46, R(.0016, .0032, len(T)) * thin, g, taper=.35, frizz=.0016, stray=.12, lenj=.45)
     Cs = []
     for sx, m in ((1, 110), (-1, 84)):
         w = np.linspace(0, 1, 22)[None, :, None]; V = h["V"]; f = np.nonzero((V[:, 1] < .02) & (V[:, 2] > 1.70))[0]; x0 = PART + sx * R(-.004, .022, m); r0 = np.stack([x0, np.zeros(m), 1.7495 + R(0, 1, m) ** 1.3 * .032], 1); r0[:, 1] = [V[f[((V[f][:, [0, 2]] - q[[0, 2]]) ** 2).sum(1).argmin()], 1] for q in r0]; up = (r0[:, 2:3] - 1.753)[:, None]
         # 前の房: 額の横へゆるく落ちて生え際を隠すもの(k=0)から、耳の上をうしろへ流れるもの(k=1)まで
-        k = R(0, 1, m)[:, None, None] ** (1.5 if sx > 0 else 1.2); lo = ((.028, -.1235, 1.762), (.054, -.109, 1.716), (.0745, -.060, 1.664)) if sx > 0 else ((-.046, -.1185, 1.768), (-.066, -.092, 1.728), (-.0755, -.052, 1.670)); hi = ((.046 * sx, -.115, 1.772), (.0745 * sx, -.074, 1.722), (.0785 * sx, -.018, 1.680))
+        k = R(0, 1, m)[:, None, None] ** (1.5 if sx > 0 else 1.2); lo = ((.020, -.1225, 1.752), (.051, -.112, 1.708), (.0745, -.060, 1.664)) if sx > 0 else ((-.041, -.1195, 1.751), (-.066, -.096, 1.712), (-.0755, -.052, 1.670)); hi = ((.046 * sx, -.115, 1.772), (.0745 * sx, -.074, 1.722), (.0785 * sx, -.018, 1.680))
         p1, p2, p3 = [np.array(a) * (1 - k) + np.array(b) * k + up * u for a, b, u in zip(lo, hi, ((0, .5, .6), (0, .9, .5), (0, .5, .5)))]; off = g.normal(0, 1, (m, 1, 3)) * (.0026, .0025, .0034)
         Cs.append(r0[:, None] * (1 - w) ** 3 + 3 * (p1 + off) * w * (1 - w) ** 2 + 3 * (p2 + off) * w ** 2 * (1 - w) + (p3 + off) * w ** 3)
     C = np.concatenate(Cs); m = len(C); S4, _ = hair.strands(C, np.tile(hair.U(np.array((.2, -1, .4))), (m, 1)), 70, R(.0026, .0042, m), g, taper=.6, frizz=.0010, stray=.04, lenj=.15)
-    S5 = hair.fill(sk, E, flow, lambda q: np.interp(q[:, 2], *CAP.T), g, mask=lambda q: np.where((q[:, 2] < 1.72) & (q[:, 1] > -.030), E.d(q) > .008, 1.) * (1 + 9 * np.exp(-((q[:, 0] - PART) / .007) ** 2) * (q[:, 1] < .03) * (q[:, 2] > 1.74)), n=(4800, 1800, 420), out=22, L=(.045, .070)); S = np.concatenate([S1, S2, S3, S4, S5]); return S, np.zeros(len(S))
+    S5 = hair.fill(sk, E, flow, cap, g, mask=lambda q: np.where((q[:, 2] < 1.72) & (q[:, 1] > -.030), E.d(q) > .008, 1.) * (1 + 9 * np.exp(-((q[:, 0] - PART) / .007) ** 2) * (q[:, 1] < .03) * (q[:, 2] > 1.74)), n=(4800, 1800, 900), out=22, L=(.045, .070)); S = np.concatenate([over_ear(S1), S2, S3, over_ear(S4), over_ear(S5)]); return S, np.zeros(len(S))
 
 
 # 片眼鏡(本人の左目=+X)。レンズは別部品。ひび入りは monocle_lens_crack を表示して差し替える。鎖は骨 chain1..N で揺らす

@@ -38,12 +38,14 @@ def eye_mats(lk):
     m, t, out, N, mth, mix = nodes("eyeball"); co = N("TexCoord").outputs["Object"]; s = N("SeparateXYZ", {0: co}).outputs; r = mth("DIVIDE", mth("SQRT", mth("ADD", mth("MULTIPLY", s[0], s[0]), mth("MULTIPLY", s[2], s[2]))), M.IR); an = mth("ARCTAN2", s[0], s[2])
     fib = N("TexNoise", {"Vector": N("CombineXYZ", {0: mth("MULTIPLY", mth("COSINE", an), 9.), 1: mth("MULTIPLY", mth("SINE", an), 9.), 2: mth("MULTIPLY", r, 1.3)}).outputs[0], "Scale": 2.6, "Detail": 6.}).outputs[0]
     rp = N("ValToRGB", {0: r}); e = rp.color_ramp.elements; c1, c2 = lk["iris"]; e[0].position, e[0].color = .36, (.004, .004, .004, 1); e[1].position, e[1].color = .42, (*c2, 1)
-    for p, c in ((.62, c1), (.88, tuple(v * .55 for v in c1)), (.97, tuple(v * .22 for v in c1)), (1.06, (.33, .27, .25)), (1.2, (.45, .41, .39))):
+    for p, c in ((.62, c1), (.88, tuple(v * .55 for v in c1)), (.97, tuple(v * .22 for v in c1)), (1.06, (.33, .27, .25)), (1.2, (.70, .66, .64))):
         if p <= 1: q = e.new(p); q.color = (*c, 1)
     ir = mix(mth("MULTIPLY", fib, .9), rp.outputs[0], mix(1., rp.outputs[0], (2.1, 2., 1.9, 1), "MULTIPLY")); ver = N("TexNoise", {"Vector": co, "Scale": 260., "Detail": 7., "Distortion": 1.5}).outputs[0]; far = mth("DIVIDE", mth("SUBTRACT", r, 1.), 1.1, clamp=True)
-    wh = mix(mth("MULTIPLY", mth("SUBTRACT", ver, .56), mth("MULTIPLY", far, 5.), clamp=True), mix(far, (.47, .43, .42, 1), (.46, .34, .32, 1)), (.42, .10, .08, 1)); c = mix(mth("DIVIDE", mth("SUBTRACT", r, .95), .12, clamp=True), ir, wh)
+    wh = mix(mth("MULTIPLY", mth("SUBTRACT", ver, .56), mth("MULTIPLY", far, 5.), clamp=True), mix(far, (.74, .70, .68, 1), (.62, .48, .45, 1)), (.42, .10, .08, 1)); c = mix(mth("DIVIDE", mth("SUBTRACT", r, .95), .12, clamp=True), ir, wh)
     sm = mth("DIVIDE", mth("SUBTRACT", r, .95), .12, clamp=True)                # 白目だけ1。虹彩に光沢とにじみを入れると灰色にくもる
-    b = N("BsdfPrincipled", {"Base Color": c, "Roughness": .28, "Specular IOR Level": mth("MULTIPLY", sm, .5), "Subsurface Weight": mth("MULTIPLY", sm, .25), "Subsurface Scale": .0012, "Subsurface Radius": (1., .5, .4)}); t.links.new(b.outputs[0], out.inputs[0])
+    b = N("BsdfPrincipled", {"Base Color": c, "Roughness": .28, "Specular IOR Level": mth("MULTIPLY", sm, .5), "Subsurface Weight": mth("MULTIPLY", sm, .25), "Subsurface Scale": .0012, "Subsurface Radius": (1., .5, .4)})
+    dx, dz = mth("ADD", s[0], .0020), mth("SUBTRACT", s[2], .0024); dot = mth("LESS_THAN", mth("SQRT", mth("ADD", mth("MULTIPLY", dx, dx), mth("MULTIPLY", dz, dz))), .00085)   # 暗い場面でも瞳が穴に見えないよう、小さな光の点を置く
+    b.inputs["Emission Color"].default_value = (1., .97, .92, 1); t.links.new(mth("MULTIPLY", dot, .7), b.inputs["Emission Strength"]); t.links.new(b.outputs[0], out.inputs[0])
     m2, t, out, N, mth, mix = nodes("cornea"); g = N("BsdfGlass", {"IOR": 1.376, "Roughness": 0.}); tr = N("BsdfTransparent"); lp = N("LightPath").outputs; f = mth("MAXIMUM", lp["Is Shadow Ray"], lp["Is Diffuse Ray"]); t.links.new(N("MixShader", {0: f, 1: g.outputs[0], 2: tr.outputs[0]}).outputs[0], out.inputs[0]); return m, m2
 
 
@@ -56,18 +58,18 @@ def plain(name, col, rough, sss=.5, bump=0.):
 def hair_mat(name, dark, light, rough=.28):
     m, t, out, N, mth, mix = nodes(name); g = N("Attribute", attribute_name="gold").outputs["Fac"]; i = N("HairInfo").outputs; c = mix(mth("MULTIPLY", g, mth("MULTIPLY", i["Intercept"], 5., clamp=True)), (*dark, 1), (*light, 1)); c = mix(mth("MULTIPLY", i["Random"], .5), c, mix(1., c, (.45, .45, .45, 1), "MULTIPLY"))
     h = N("BsdfHairPrincipled", model="HUANG", parametrization="COLOR")
-    for k, v in (("Color", c), ("Roughness", rough), ("Random Roughness", .2), ("IOR", 1.55), ("Reflection", .5)):
+    for k, v in (("Color", c), ("Roughness", rough), ("Random Roughness", .4), ("IOR", 1.55), ("Reflection", .38)):
         if k in h.inputs:
             if isinstance(v, bpy.types.NodeSocket): t.links.new(v, h.inputs[k])
             else: h.inputs[k].default_value = v
     df = N("BsdfDiffuse", {"Color": c})                                      # 金は、うしろの黒に透けて緑がかるので、毛そのものの色を足す
-    t.links.new(N("MixShader", {0: mth("MULTIPLY", g, .55), 1: h.outputs[0], 2: df.outputs[0]}).outputs[0], out.inputs[0]); return m
+    t.links.new(N("MixShader", {0: mth("MULTIPLY", g, .72), 1: h.outputs[0], 2: df.outputs[0]}).outputs[0], out.inputs[0]); return m
 
 
 def curves(name, S, gold, mat, rad=.00006):
-    """毛(本, 段, 3)を Hair Curves に。先は細くする"""
+    """毛(本, 段, 3)を Hair Curves に。先は細く、短い毛ほど細い"""
     n, s = S.shape[:2]; c = bpy.data.hair_curves.new(name); c.add_curves([s] * n); c.attributes["position"].data.foreach_set("vector", S.astype(np.float32).ravel()) if "position" in c.attributes else c.points.foreach_set("position", S.astype(np.float32).ravel())
-    r = c.attributes.get("radius") or c.attributes.new("radius", "FLOAT", "POINT"); r.data.foreach_set("value", np.tile(rad * (1 - .85 * np.linspace(0, 1, s) ** 3), n).astype(np.float32)); g = c.attributes.new("gold", "FLOAT", "CURVE"); g.data.foreach_set("value", np.asarray(gold, np.float32))
+    r = c.attributes.get("radius") or c.attributes.new("radius", "FLOAT", "POINT"); r.data.foreach_set("value", (rad * np.clip(np.linalg.norm(np.diff(S, axis=1), axis=2).sum(1) / .065, .4, 1)[:, None] * (1 - .85 * np.linspace(0, 1, s) ** 3)).ravel().astype(np.float32)); g = c.attributes.new("gold", "FLOAT", "CURVE"); g.data.foreach_set("value", np.asarray(gold, np.float32))
     c.materials.append(mat); o = bpy.data.objects.new(name, c); bpy.context.scene.collection.objects.link(o); return o
 
 
@@ -150,7 +152,7 @@ def express(O, **kw):
 
 def attach(O, arm, m, body=None):
     """骨 neck・head につなぐ。あごは高さが低くても head。bodyを渡すと、首の輪の近くは体の重みに合わせる"""
-    sk = O["head"]; V = np.array([v.co for v in sk.data.vertices]); k = M.ss((-V[:, 1] - .050) / .045) + M.ss((V[:, 2] - 1.625) / .02); Q = V.copy(); Q[:, 2] += .05 * np.clip(k, 0, 1); Q[:, 0] *= .3; W = rig.weights(Q, m, False); w = np.broadcast_to(W["head"], len(V)) / np.maximum(W["head"] + W["neck"] + W["chest"], 1e-6); w = np.array(w)
+    sk = O["head"]; V = np.array([v.co for v in sk.data.vertices]); k = M.ss((-V[:, 1] - .046) / .034) + M.ss((V[:, 2] - 1.625) / .02); Q = V.copy(); Q[:, 2] += .05 * np.clip(k, 0, 1); Q[:, 0] *= .3; W = rig.weights(Q, m, False); w = np.broadcast_to(W["head"], len(V)) / np.maximum(W["head"] + W["neck"] + W["chest"], 1e-6); w = np.array(w)
     if body:
         B = np.array([v.co for v in body.data.vertices]); top = np.nonzero(B[:, 2] > B[abs(B[:, 0]) < .07, 2].max() - .008)[0]; ih, d = body.vertex_groups["head"].index, ((V[:, None, :] - B[top][None]) ** 2).sum(2) if len(top) < 400 else None; near = top[d.argmin(1)]; f = 1 - M.ss(np.sqrt(d.min(1)) / .012)
         bw = np.array([sum(g.weight for g in body.data.vertices[i].groups if g.group == ih) for i in near]); w = w * (1 - f) + bw * f

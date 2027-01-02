@@ -12,10 +12,10 @@ class Edge:
     def front(s, q): return np.clip((-q[..., 1] - .030) / .012, 0, 1)
     def d(s, q):
         """生え際からの距離m(上が正)"""
-        f = np.clip((q[..., 2] - 1.725) / .012, 0, 1) * np.clip((-q[..., 1] - .05) / .02, 0, 1); return q[..., 2] - np.interp(q[..., 1], s.y, s.z) - f * np.interp(q[..., 0], *s.dx.T) - .0022 * s.noise(q) * s.front(q)
+        f = np.clip((q[..., 2] - 1.725) / .012, 0, 1) * np.clip((-q[..., 1] - .05) / .02, 0, 1); return q[..., 2] - np.interp(q[..., 1], s.y, s.z) - f * np.interp(q[..., 0], *s.dx.T) - .0015 * s.noise(q) * s.front(q)
     def grow(s, q, p=1.):
         """生える割合0-1。正面は帯の中でだんだん濃く、束の根元の間に地肌を残す"""
-        f = s.front(q); b = s.band * f + .005 * (1 - f); t = np.clip((s.d(q) + .003 * f) / b, 0, 1); hole = np.clip(.78 + .45 * s.noise(q[..., [1, 2, 0]] * 1.7), .30, 1); return (t * t * (3 - 2 * t)) ** p * (hole + (1 - hole) * np.clip(t * 1.3 - .3, 0, 1) ** 2)
+        f = s.front(q); b = s.band * f + .005 * (1 - f); t = np.clip((s.d(q) + .003 * f) / b, 0, 1); hole = np.clip(.78 + .45 * s.noise(q[..., [1, 2, 0]] * 1.7), .60, 1); return (t * t * (3 - 2 * t)) ** p * (hole + (1 - hole) * np.clip(t * 1.3 - .3, 0, 1) ** 2)
     def near(s, q, b=.012, lo=.25): return np.clip(s.d(q) / b, lo, 1)
 
 
@@ -62,11 +62,11 @@ def short(sk, p, nn, flow, rng, L, per, width, high, lift=.25, jit=.22, curl=.00
     return strands(G, nn, per, width, rng, taper=.7, frizz=curl, stray=.06, lenj=.5, flat=flat)[0]
 
 
-def fill(sk, E, flow, cap, rng, n=(5200, 2600, 900), out=16, L=(.030, .050), mask=lambda q: 1.):
+def fill(sk, E, flow, cap, rng, n=(5200, 2600, 1700), out=16, L=(.030, .050), mask=lambda q: 1.):
     """すき間埋め3層: 頭皮に沿う下地 / 中くらいの束 / 生え際の1本ずつの細い毛。生え際の近くほど細く短く低い"""
     p, nn = sk.roots(n[0], lambda q: E.grow(q) * mask(q), rng); a = E.near(p, .014, .22); k = rng.uniform(.15, .45, n[0]); A = short(sk, p, nn, flow, rng, rng.uniform(*L, n[0]) * (.35 + .65 * a), 9, rng.uniform(.0016, .0030, n[0]), lambda q: k * a * cap(q), out=out)
     p, nn = sk.roots(n[1], lambda q: E.grow(q, 1.6) * mask(q), rng); a = E.near(p, .016, .22); k2 = rng.uniform(.45, .98, n[1]); B_ = short(sk, p, nn, flow, rng, rng.uniform(*L, n[1]) * 1.15 * (.4 + .6 * a), 14, rng.uniform(.0010, .0026, n[1]) * (.5 + .5 * a), lambda q: k2 * a * cap(q), jit=.28, curl=.0014, out=out)
-    p, nn = sk.roots(n[2], lambda q: E.front(q) * np.clip(1 - np.abs(E.d(q) - .002) / .009, 0, 1) * (q[:, 2] > 1.69), rng); h = rng.uniform(.0005, .0032, n[2]); C = short(sk, p, nn, flow, rng, rng.uniform(.006, .022, n[2]), 2, np.full(n[2], .0014), lambda q: h, lift=.5, jit=.42, curl=.0022, out=out)
+    p, nn = sk.roots(n[2], lambda q: E.front(q) * np.clip(1 - np.abs(E.d(q) - .002) / .009, 0, 1) * (q[:, 2] > 1.69), rng); h = rng.uniform(.04, .40, n[2]); C = short(sk, p, nn, flow, rng, rng.uniform(.028, .050, n[2]), 3, np.full(n[2], .0016), lambda q: h * cap(q), lift=.30, jit=.10, curl=.0002, out=out)   # まっすぐ、うしろの髪に合流するまで伸ばす
     return np.concatenate([A, B_, C])
 
 
