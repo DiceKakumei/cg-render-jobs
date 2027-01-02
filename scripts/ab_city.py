@@ -572,7 +572,7 @@ def torn_bottom(g, gx, gy, ZC, C, top, mats):
     for i in range(260): S.crumb.append((np.array([g.uniform(DB[0] + .5, DB[1] - .5), g.uniform(DB[2] + .5, DB[3] - .5), ZC - g.uniform(0, 1.)]), 138.9 + 13. * g.random() ** 1.6, .04 + .30 * g.random() ** 4, g.normal(size=4), g.normal(0, .8, 2)))
 
 
-def front(x, y, side=1.8):
+def nearcam(x, y, side=1.8):
     """c82 のカメラ(17, -7.5)のすぐ前か。0〜1。side=横の余り"""
     d = 17. - x; return np.clip((17. - d) / 4., 0, 1) * (d > -1.) * (abs(y + 7.5 - .2 * d) < side + .5 * np.maximum(d, 0))
 
@@ -581,7 +581,7 @@ def front_edges(F_, mats):
     """c82 の手前に来る破片だけ、ふちを細かく欠けさせ、折れた面から短い鉄筋を出す。落ち始めるまで出さない(S.Dtorn)"""
     g = np.random.default_rng(47); T = [db.chunk(g, 2) for _ in range(12)]; L_ = []; nf = 0
     for j, (d, f) in enumerate(zip(S.D, F_)):
-        w = front(*d[3][:2], 3.5)
+        w = nearcam(*d[3][:2], 3.5)
         if w < .1: continue
         big = [(P, m) for P, m in f if m in ('rubble', 'conc', 'plaster', 'floor') and np.ptp(P[:, :3], 0).max() > .3]; new = [q for q in big if q[1] == 'rubble']; n0 = len(new); rebar(new, g); A = [np.zeros((0, 3))]
         for P, _ in big: V = P[:, :3]; W = np.roll(V, -1, 0); k = np.repeat(np.arange(len(V)), (np.linalg.norm(W - V, axis=1) / .28 + g.random(len(V))).astype(int)); A.append(V[k] + (W - V)[k] * g.random((len(k), 1)))
@@ -696,7 +696,7 @@ def gravel(at):
     add('pebble', [db.chunk(g, 6, 7) for _ in range(24)], 2600, .09, .40, .16, .45, big); add('pebble', [db.chunk(g, 3, 1) for _ in range(32)], 11000, .035, .10, .18, .5, (big + fine) / 2); add('pebble', [db.chunk(g, 2) for _ in range(32)], 32000, .013, .037, .2, .6, fine); grit = [db.chunk(g, 1) for _ in range(10)] + [(g.normal(0, .36, (4, 3)), np.array([(0, 2, 1), (0, 1, 3), (1, 2, 3), (2, 0, 3)])) for _ in range(20)]; add('pebble', grit, 42000, .005, .014, .25, .6, fine * near)
     add('pebble', grit, 24000, .008, .03, .2, .5, None); add('pebble', [db.chunk(g, 3, 1) for _ in range(24)], 4000, .025, .12, .17, .4, None)
     add('shard', [bx((1., .7, .03), .16) for _ in range(8)], 1500, .02, .20, .05, .16, fine); add('tile', [bx((1., .6, .10), .05) for _ in range(5)], 900, .03, .10, .08, .2, fine); add('alu', [bx((1., .05, .04))], 170, .25, 1.3, .03, .12, big, True); add('rebar', [db.bent(g, 5, .022, .28) for _ in range(6)], 260, .22, 1.1, .03, .14, big, True)
-    fw = front(X, Y) * (.12 + clump + pit); add('pebble', grit, 11000, .008, .032, .2, .5, fw); add('pebble', [db.chunk(g, 3, 1) for _ in range(20)], 1600, .03, .13, .17, .4, fw)
+    fw = nearcam(X, Y) * (.12 + clump + pit); add('pebble', grit, 11000, .008, .032, .2, .5, fw); add('pebble', [db.chunk(g, 3, 1) for _ in range(20)], 1600, .03, .13, .17, .4, fw)
     sh, nt, out = bk.new_material('rw_gshard'); b = bk.principled(nt, Roughness=.04, Metallic=.3); b.inputs['Base Color'].default_value = (.42, .55, .55, 1); nt.links.new(b.outputs[0], out.inputs[0]); M = dict(pebble=pebble(), shard=sh, tile=F.mat('gtile', (.36, .355, .33), .5), alu=F.mat('alu', (.42, .43, .44), .38, .8), rebar=rl.MATS['st_rebar'], drift=rubble())
     # 吹きだまりの面。下の面が平らな升だけを6cmに割り、厚みにむらを付けて、ふちをちぎる
     C4 = [(slice(None, -1), slice(None, -1)), (slice(1, None), slice(None, -1)), (slice(1, None), slice(1, None)), (slice(None, -1), slice(1, None))]; q4 = lambda A: np.stack([A[i] for i in C4], -1); z4, d4 = q4(Z), q4(dr); ok = (np.ptp(z4, axis=-1) < .14) & (d4.max(-1) > .02) & (q4(CP).min(-1) > 1)
