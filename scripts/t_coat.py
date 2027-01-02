@@ -55,7 +55,7 @@ elif what[1:3].isdigit():
     P = K.shot(arm, obs, P, str(out / f"bake_{what}.npz"), 1, 24)
 else: setpose(globals()["p_" + what]); P = [sew.grab(arm)] * 40
 if old: st = {}
-elif what != "stand" and not what[1:3].isdigit(): K.bake(arm, P, str(out / f"bake_{what}.npz"), run=36 if what[:4] in ("oneh", "walk") else 24, hands=what != "walk", up="L" if what[:4] == "oneh" else ""); K.use(obs, str(out / f"bake_{what}.npz"))
+elif not what[1:3].isdigit(): K.bake(arm, P, str(out / f"bake_{what}.npz"), run=36 if what[:4] in ("oneh", "walk") else 24, hands=what != "walk", up="L" if what[:4] == "oneh" else ""); K.use(obs, str(out / f"bake_{what}.npz"))
 if what == "walk":
     if not old:
         q = np.array([v.co.z for v in bpy.data.objects["core_B_coat"].data.shape_keys.key_blocks["rest"].data]) < .402; Z = np.load(out / "bake_walk.npz")["core"][:, q, 2]; print("@すそ walk 設計0.390 平均の高さ", Z.mean().round(3), "いちばん低いコマ", Z.mean(1).min().round(3), "いちばん高いコマ", Z.mean(1).max().round(3), "点の最大", Z.max().round(3))
@@ -64,7 +64,7 @@ if what == "walk":
         if i % 9 == 4: x = PB["hips"].matrix.translation; shoot(f"f{i:02d}", (-.8, -1, .12), (x.x, x.y, .80))
 else:
     if old: [K.swing(arm, st) for _ in range(60)]
-    elif what != "stand": sew.blend(arm, {}, P[-1], 1.); sc.frame_set(len(P)); K.swing(arm, {})
+    else: sew.blend(arm, {}, P[-1], 1.); sc.frame_set(len(P)); K.swing(arm, {})
     bpy.context.view_layer.update(); co = bpy.data.objects["B_coat"]; D = np.empty(len(co.data.vertices) * 3)
     (co.data.attributes["design"].data.foreach_get("vector", D) if "design" in co.data.attributes else co.data.vertices.foreach_get("co", D)); D = D.reshape(-1, 3); Z = sew.ev(co)[:, 2]; h = D[:, 2] < .402; print("@すそ", part, *(f"{n} {Z[h & q].mean():.3f}" for n, q in (("前", D[:, 1] < -.08), ("横", (abs(D[:, 1]) < .06) & (abs(D[:, 0]) > .2)), ("後ろ", D[:, 1] > .15), ("左", D[:, 0] > .15), ("中央", (abs(D[:, 0]) < .06) & (D[:, 1] > 0)), ("右", D[:, 0] < -.15))))
     print("@右手の高さm", round(PB["hand.R"].tail.z, 3)); [shoot(n, d) for n, d in V.items()]
