@@ -147,6 +147,7 @@ def rel(who, az, H_, h=None, el=4., bone="head", dz=.02, dist=None):
         s, sp = (CH[who], c[who]); y = math.radians(sp.get("yaw", 0) - 90 + az); e = math.radians(el); p = s.at(bone, .5) + (0, 0, dz) if h is None else A_((*s.at("hips")[:2], s.arm.matrix_world.translation.z + h)); D = dist or max(1.1, 2.1 * H_); d = A_((math.cos(y) * math.cos(e), math.sin(y) * math.cos(e), math.sin(e))); return p + d * D, p, math.degrees(2 * math.atan(H_ / 2 / D))
     f.fix = True
     return f
+def fixed(f): f.fix = True; return f      # 人の位置から決めるが、カットの間は動かさない
 P = lambda clip, t0=0., at=(0, 0), yaw=0., **k: dict(clip=clip, t0=t0, at=at, yaw=yaw, **k)
 a0, b0, aD, bD, RF, EF = (-12, 0), (0, 0), (-9, 0), (-6.2, 0), (-14, -15, 34.4), (-31, -15.2, 30.9)      # 最初の間合い、最後の間合い、Aが立つ屋上2つ
 TOP = ((0, 0, 40), (0, 0, 0), 42); AXIS = ((15, -2.5, 9.5), (-30, 0, 13.5), 55); SIDE = ((-7.6, -7.2, 1.35), (-7.6, 0, 1.12), 25); DW = ((7., -74, 9), (-6, -12, 15), 44)
@@ -265,7 +266,7 @@ D = {  # k=決めコマ(カット内の秒)
  "c25": dict(k=1.35, A=P("c25", 1.1, yaw=152, tilt=(-30, 0), path=lambda u: (*lerp((-33, -5.5), (-37.6, -14.8), sm(u, .9, 1.7)), .15 + .22 * sm(u, .9, 1.7) + .75 * math.sin(math.pi * sm(u, .9, 1.7)))), cam=((-28.5, -4.5, 1.7), (-36.4, -12.4, 1.3), 46), fx=e25),
  "c26": dict(k=2.3, B=P("c26", 0, (-.3, -1.), -75, mic="L"), cam=rel("B", 28, 2.3, 1.)),
  "c27": dict(k=2.6, A=P("c27", 0, (-39.9, -14.7, .37), 20, hd=-98), cam=((-39.9, -12.6, 1.57), (-40.1, -14.7, 1.02), 40), fx=e27),
- "c28": dict(k=1.5, A=P("c28", 0, (-40.1, -14.9, .37), 0), cam=((-38.9, -14.75, 1.85), (-40.1, -15.0, 1.55), 60), fx=e28),
+ "c28": dict(k=1.5, A=P("c28", 0, (-40.1, -14.9, .37), 0), cam=fixed(lambda c, u: ((-39., -15.2, 1.8), CH["A"].at("chest"), 50)), fx=e28),
  "c29": dict(k=1.8, cam=((10, -2.6, 1.7), (-30, 1, 4.5), 54)),
  "c30": dict(k=2., A=P("c30", 0, yaw=90, tilt=(0, -55), path=lambda u: (-25 + 3.2 * u, -11.9, 2 + 8.1 * u)), cam=((-8, -2, 1.6), (-18.8, -12.4, 16.5), 36), fx=e30),
  "c31": dict(k=2.2, A=P("c31", 0, RF, 137), cam=((-5.5, -10.5, 37.2), (-15.5, -15.6, 35.2), 42), fx=lambda E: shots(E, (0, 2, .1), (3, -2, .1))),

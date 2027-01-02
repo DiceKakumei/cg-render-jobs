@@ -11,6 +11,7 @@ HP = None
 OPEN = []                                                                 # 窓を付ける向き。空なら全部。それ以外の壁は窓なし
 CUR = []
 USE_ROOM = [False]
+BACK = [False]                                                            # True なら、開いていない向きにも小窓を付ける(屋上から見える側面と裏)
 
 
 MATS = {}
@@ -121,7 +122,8 @@ def prism(poly, z0, z1, wall, roof=None, v0=None, parapet=0.):
 def relief(a, b, z0, z1, st):
     """開いた向きの壁だけ窓を付ける。USE_ROOM なら奥に本物の部屋を置く"""
     L = max(math.dist(a, b), 1e-6); n = ((b[1] - a[1]) / L, (a[0] - b[0]) / L)
-    if OPEN and max(n[0] * p + n[1] * q for p, q in OPEN) < .5: st = dict(st, blank=True)
+    if OPEN and max(n[0] * p + n[1] * q for p, q in OPEN) < .5:
+        st = dict(wall=st['wall'], frame=st['frame'], glass=rl.glass('back', 1.4, 2., lit=.13, blind=.6, E=.8), bay=3.3, floor=st['floor'], win=(.30, .70, .30, .74), d=.14, bars=(1, 0), p=.85 if min(n[0] * p + n[1] * q for p, q in OPEN) < -.5 else .4) if BACK[0] else dict(st, blank=True)
     elif USE_ROOM[0] and 'use' in st and L > 1.3: P = np.array(CUR[0]); c = P.mean(0); st = dict(st, room=dict(bid=int(abs(c[0] * 131 + c[1] * 17)), use=st['use'], depth=min(np.ptp(P[:, 0]), np.ptp(P[:, 1])), poly=P))
     rl.relief(a, b, z0, z1, st)
 

@@ -166,16 +166,26 @@ def haze(night):
 
 
 def farmat(i):
-    """遠くの建物の壁。u=棟の番号*200+面の番号*45+横の位置、v=高さ。棟ごとに窓の幅・明るさ・色、階ごとに点く/消えるを変える"""
+    """遠くの建物の壁。u=棟の番号*200+面の番号*45+横の位置、v=高さ。棟ごとに 割り付け・階高・色・型(住宅/ベランダ/横に続く窓/ガラス張り)、階と窓ごとに明かりとブラインドを変える。
+    奥まり・桟・柱・階の帯・目地は、陰と法線で見せる(大きく写る棟は farbld が形で作る)"""
     k = 'far%d' % i
     if k in MATS: return MATS[k]
-    m, nt, out = bk.new_material(k); nb = bk.NB(nt); M = nb.m; u, v = nb.uv(); b = bk.principled(nt, Roughness=.7); bid = M('FLOOR', M('DIVIDE', M('ADD', u, 1.), 200.)); R = [nb.white(bid, c, 7.) for c in (1., 2., 3., 4.)]
-    bay, fh = M('ADD', 1.5, M('MULTIPLY', R[0], 2.6)), M('ADD', 3., M('MULTIPLY', R[1], .9)); x, y = M('DIVIDE', u, bay), M('DIVIDE', v, fh); cu, cv, fu, fv = M('FLOOR', x), M('FLOOR', y), M('FRACT', x), M('FRACT', y)
-    office = M('GREATER_THAN', R[2], .62); g = M('ADD', M('MULTIPLY', office, .03), M('MULTIPLY', M('SUBTRACT', 1., office), M('ADD', .14, M('MULTIPLY', R[3], .18))))      # 事務所は横に続く窓
-    w = M('MULTIPLY', M('MULTIPLY', M('GREATER_THAN', fu, g), M('LESS_THAN', fu, M('SUBTRACT', 1., g))), M('MULTIPLY', M('GREATER_THAN', fv, .32), M('LESS_THAN', fv, .76))); nt.links.new(nb.vmix(nb.rgb([(.55, .54, .50), (.40, .39, .37), (.46, .38, .29), (.62, .62, .60), (.26, .17, .13)][i]), nb.rgb((.05, .06, .07)), w), b.inputs['Base Color'])
+    m, nt, out = bk.new_material(k); nb = bk.NB(nt); M = nb.m; u, v = nb.uv(); b = bk.principled(nt, Roughness=.7); bid = M('FLOOR', M('DIVIDE', M('ADD', u, 1.), 200.)); R = [nb.white(bid, c, 7.) for c in (1., 2., 3., 4., 5., 6.)]
+    bay, fh = M('ADD', 1.5, M('MULTIPLY', R[0], 2.6)), M('ADD', 3., M('MULTIPLY', R[1], .9)); x, y = M('DIVIDE', u, bay), M('DIVIDE', v, fh); cu, cv, fu, fv = M('FLOOR', x), M('FLOOR', y), M('FRACT', x), M('FRACT', y); inv = lambda a: M('SUBTRACT', 1., a); mix = lambda a, c, f: M('ADD', M('MULTIPLY', a, inv(f)), M('MULTIPLY', c, f)); both = lambda a, c: M('MULTIPLY', a, c)
+    office, cur, balc = M('GREATER_THAN', R[2], .62), M('GREATER_THAN', R[2], .88), M('LESS_THAN', R[2], .26)
+    g = mix(M('ADD', .14, M('MULTIPLY', R[3], .18)), .03, M('MAXIMUM', office, balc)); lo, hi = mix(.31, .05, cur), mix(mix(.77, .90, balc), .97, cur); gu = M('DIVIDE', M('SUBTRACT', fu, g), M('SUBTRACT', 1., M('MULTIPLY', g, 2.))); gv = M('DIVIDE', M('SUBTRACT', fv, lo), M('SUBTRACT', hi, lo)); inside = lambda a: both(M('GREATER_THAN', a, 0.), M('LESS_THAN', a, 1.)); w = both(inside(gu), inside(gv))
+    n = M('ADD', 2., M('FLOOR', M('MULTIPLY', R[4], 2.))); edge = lambda a, e: M('LESS_THAN', M('MINIMUM', a, inv(a)), e); sash = both(w, M('MAXIMUM', edge(M('FRACT', M('MULTIPLY', gu, n)), .035), edge(gv, .03)))                                 # サッシの桟
+    bh = M('MULTIPLY', M('LESS_THAN', nb.white(cu, cv, 13.), .5), M('MULTIPLY', nb.white(cu, cv, 17.), .85)); blind = both(w, M('GREATER_THAN', gv, inv(bh)))                                                                                       # ブラインド・カーテン
+    shade = both(M('SUBTRACT', 1., M('MULTIPLY', nb.sstep(gv, .70, 1.), mix(.55, .85, balc))), M('SUBTRACT', 1., M('MULTIPLY', nb.sstep(gu, .10, 0.), .5)))                                                                                       # 奥まりの影(上と片側)
+    pal = [((.55, .54, .50), (.44, .45, .46)), ((.40, .39, .37), (.30, .32, .35)), ((.46, .38, .29), (.56, .50, .41)), ((.62, .62, .60), (.50, .47, .43)), ((.26, .17, .13), (.17, .18, .20))][i]; wall = nb.vmix(nb.rgb(pal[0]), nb.rgb(pal[1]), R[5]); uv = nb.vec(u, v, 0.)
+    slab, pier = M('GREATER_THAN', fv, .93), both(M('GREATER_THAN', R[3], .45), M('GREATER_THAN', M('ABSOLUTE', M('SUBTRACT', fu, .5)), .44)); joint = M('MAXIMUM', M('LESS_THAN', fv, .025), M('LESS_THAN', M('FRACT', M('DIVIDE', u, 1.8)), .014)); streak = nb.noise(nb.vec(M('MULTIPLY', u, 2.1), M('MULTIPLY', v, .11), 3.), 1., 5., .62); rail = both(both(balc, M('GREATER_THAN', R[4], .5)), both(M('LESS_THAN', fv, .29), M('GREATER_THAN', M('FRACT', M('MULTIPLY', u, 7.)), .55)))      # 階の帯・柱・目地・雨だれ・ベランダの格子
+    kw = both(both(M('ADD', .55, M('MULTIPLY', nb.noise(uv, .25, 5.), .6)), M('SUBTRACT', 1., M('MULTIPLY', nb.sstep(streak, .48, .76), .38))), both(M('SUBTRACT', 1., M('MULTIPLY', joint, .45)), both(M('ADD', 1., M('MULTIPLY', M('MAXIMUM', slab, pier), .18)), M('SUBTRACT', 1., M('MULTIPLY', rail, .55)))))
+    gc = nb.vscale(nb.vmix(nb.rgb((.030, .036, .045)), nb.rgb((.40, .39, .36)), M('MULTIPLY', blind, .75)), shade); gc = nb.vmix(gc, nb.rgb((.16, .16, .165)), sash); nt.links.new(nb.vmix(nb.vscale(wall, kw), gc, w), b.inputs['Base Color'])
+    pane = both(w, inv(M('MAXIMUM', sash, blind))); nt.links.new(mix(.78, .09, pane), b.inputs['Roughness']); nt.links.new(mix(.35, 1., pane), b.inputs['Specular IOR Level']); nt.links.new(M('ADD', 1.45, M('MULTIPLY', pane, .5)), b.inputs['IOR']); bump(nt, b, M('ADD', M('ADD', inv(w), M('MULTIPLY', sash, .35)), M('SUBTRACT', M('MULTIPLY', M('MAXIMUM', slab, pier), .4), M('MULTIPLY', joint, .12))), .22, .8)      # ガラスには空が映る
     if NIGHT:
-        fl = nb.white(cv, bid, 11.); q = M('ADD', .04, M('MULTIPLY', M('MULTIPLY', R[3], R[3]), .34)); home = M('LESS_THAN', nb.white(cu, cv, 2.), q); desk = M('MULTIPLY', M('LESS_THAN', fl, M('ADD', .10, M('MULTIPLY', R[3], .4))), M('LESS_THAN', nb.white(cu, cv, 3.), .82)); on = M('ADD', M('MULTIPLY', office, desk), M('MULTIPLY', M('SUBTRACT', 1., office), home))
-        T = M('ADD', M('ADD', 2700., M('MULTIPLY', R[1], 1100.)), M('ADD', M('MULTIPLY', office, 1700.), M('MULTIPLY', nb.white(cu, cv, 5.), 900.))); nt.links.new(nb.blackbody(T), b.inputs['Emission Color']); nt.links.new(M('MULTIPLY', M('MULTIPLY', w, on), M('ADD', .22, M('MULTIPLY', nb.white(cu, cv, 9.), .85))), b.inputs['Emission Strength'])
+        fl = nb.white(cv, bid, 11.); q = M('ADD', .04, M('MULTIPLY', M('MULTIPLY', R[3], R[3]), .34)); home = M('LESS_THAN', nb.white(cu, cv, 2.), q); desk = M('MULTIPLY', M('LESS_THAN', fl, M('ADD', .10, M('MULTIPLY', R[3], .4))), M('LESS_THAN', nb.white(cu, cv, 3.), .82)); on = mix(home, desk, office)
+        T = M('ADD', M('ADD', 2700., M('MULTIPLY', R[1], 1100.)), M('ADD', M('MULTIPLY', office, 1700.), M('MULTIPLY', nb.white(cu, cv, 5.), 900.))); nt.links.new(nb.blackbody(T), b.inputs['Emission Color']); room = both(M('ADD', .45, M('MULTIPLY', gv, .75)), M('ADD', .55, M('MULTIPLY', nb.noise(uv, 1.7, 3.), .9)))                                         # 天井ほど明るく、家具で むら
+        nt.links.new(both(both(both(w, inv(sash)), both(on, M('SUBTRACT', 1., M('MULTIPLY', blind, .6)))), both(room, M('ADD', .22, M('MULTIPLY', nb.white(cu, cv, 9.), .85)))), b.inputs['Emission Strength'])
     m.cycles.emission_sampling = 'NONE'; nt.links.new(b.outputs[0], out.inputs[0]); MATS[k] = m; return m
 
 
