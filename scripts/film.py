@@ -214,9 +214,9 @@ DOWN = (0, 0, -1); PWR = lambda E, n=14, e=24., W=60.: E.aura(n, e, W)
 
 def beams(E): return [A_(bpy.data.objects[f"AB_beam{i}"].matrix_world.translation) for i in range(10)]
 def e04(E):      # 手首から袖の下へ、筋が順に光る
-    V, N = near(E.a, "forearm.R", .2); p, q = E.a.at("forearm.R"), E.a.at("forearm.R", 1.); f = (V - p) @ (q - p) / ((q - p) @ (q - p)); g = sm(E.u, .3, 2.3); i = (np.linalg.norm(V - p - f[:, None] * (q - p), axis=1) < .065) & (f > 1.1 - 1.3 * g)
-    if i.sum() > 40: E.B.append(X.aura(V[i], N[i], E.t, 32, n=int(6 + 14 * g), e=20, r=.0012, size=(.03, .11))); E.L.append((E.a.at("forearm.R", 1 - g) + (.1, -.35, .1), 6 * g))
-def near(s, bone, r): V, N = s.surf(9000); i = np.linalg.norm(V - s.at(bone, .5), axis=1) < r; return V[i], N[i]
+    V, N = near(E.a, "forearm.R", .2, 90000); p, q = E.a.at("forearm.R"), E.a.at("forearm.R", 1.); f = (V - p) @ (q - p) / ((q - p) @ (q - p)); g = sm(E.u, .3, 2.3); i = (np.linalg.norm(V - p - f[:, None] * (q - p), axis=1) < .065) & (f > 1.1 - 1.3 * g) & (((A_(cam.matrix_world.translation) - V) * N).sum(1) > 0); j = np.random.default_rng(2).permutation(np.nonzero(i)[0]); b = (f[j] * 12).astype(int); i = np.concatenate([j[b == k][:60] for k in np.unique(b)]) if len(j) else j      # 点は袖口に集まるので、腕の長さ方向に同じ数ずつ取る
+    if len(i) > 40: E.B.append(X.aura(V[i], N[i], E.t, 32, n=int(6 + 14 * g), e=20, r=.0012, size=(.03, .11))); E.L.append((E.a.at("forearm.R", 1 - g) + (.1, -.35, .1), 6 * g))
+def near(s, bone, r, n=9000): V, N = s.surf(n); i = np.linalg.norm(V - s.at(bone, .5), axis=1) < r; return V[i], N[i]
 def e06(E): PWR(E, W=24); p = E.a.palm(); E.zap(p, (-1, 0, 1.3), 11, W=40, r=.004)
 def e07(E): p = A_(MICTOP.matrix_world.translation); E.zap((-11, 0, 1.4), p, 11, W=90); E.zap(p, (*A_(MICFLOOR.matrix_world.translation)[:2], .02), 14, W=50); E.hit((*A_(MICFLOOR.matrix_world.translation)[:2], .03), (-.3, -.5, .8), E.u - 1.1, k=.5)
 def e08(E): k = math.exp(-abs(E.u - 1.2) / .25); HORN.data.energy = 9e5 * k; sc.view_settings.exposure -= 1.5 * k; HORN.location.z = .25; FIG.location.z = 0; E.rim = .6

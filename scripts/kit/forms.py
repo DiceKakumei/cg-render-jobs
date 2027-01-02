@@ -29,7 +29,10 @@ def imat(name, file, day=0.25, night=1.3):
     m, nt, out = bk.new_material('sb_' + name); t = nt.nodes.new('ShaderNodeTexImage')
     t.image = bpy.data.images.load(os.path.join(TEXDIR, file), check_existing=True); t.image.pack()
     b = bk.principled(nt, **{'Roughness': .35, 'Emission Strength': night if NIGHT else day})
-    nt.links.new(t.outputs['Color'], b.inputs['Base Color']); nt.links.new(t.outputs['Color'], b.inputs['Emission Color']); nt.links.new(b.outputs[0], out.inputs['Surface'])
+    nt.links.new(t.outputs['Color'], b.inputs['Emission Color'])
+    if name == 'screen': b.inputs['Base Color'].default_value = (.02, .02, .022, 1); b.inputs['Roughness'].default_value = .9; b.inputs['Specular IOR Level'].default_value = .1      # LEDの面は消えると黒くつやがない。つやがあると夕空が映って白い板に見える
+    else: nt.links.new(t.outputs['Color'], b.inputs['Base Color'])
+    nt.links.new(b.outputs[0], out.inputs['Surface'])
     MATS[name] = m; return m
 
 
