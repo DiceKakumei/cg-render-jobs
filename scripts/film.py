@@ -90,7 +90,7 @@ class Char:
                 for _ in range(12): m_ = (lo + u0) / 2; lo, u0 = (lo, m_) if abs(A_(path(m_))[:2] - p[:2]).max() < 1e-4 else (m_, u0)
         r0 = c.at(T_(u0))["hips"]; f["hips"] = f["hips"] - Vector((r0.x, r0.y, 0)); W, hips, P = R.pose(c, f); k = (clip, repr(hands)); fg = lambda W, P, t: [s.hc.apply(W, P, q, t) for q in ({d: REST[d] for d in hands}, hands)]      # 力を抜いた手の上に、そのカットの手の動きを重ねる
         if not hasattr(s, "sh"): s.sh = AM.shell([o for o in s.obs if o.type == "MESH" and "coat" not in o], R); s.gr = {}; s.hc = AM.Hands(GLB, R)
-        g = s.gr.get(k) or s.gr.setdefault(k, AM.Ground(R, s.sh, c, fg)); hips = hips + Vector((0, 0, g.at(W, P, T_(u) * c.fps, min(1., (u - u0) * 5) if u0 > min(0., u) + 1e-6 and abs(A_(path(u0 - 1 / 30))[:2] - p[:2]).max() < 1 else 1.))); z = p[2] if len(p) > 2 else ab.ground(p[0], p[1]) if t >= 153.5 else .0
+        g = s.gr.get(k) or s.gr.setdefault(k, AM.Ground(R, s.sh, c, fg)); hips = hips + Vector((0, 0, g.at(W, P, T_(u) * c.fps, min(1., (u - u0) * 5) if path and u0 > min(0., u) + 1e-6 and abs(A_(path(u0 - 1 / 30))[:2] - p[:2]).max() < 1 else 1.))); z = p[2] if len(p) > 2 else ab.ground(p[0], p[1]) if t >= 153.5 else .0
         if level is not None: HA.level_head(R, W, P, level)
         s.arm.location = (p[0], p[1], z); s.arm.rotation_euler = (math.radians(tilt[0]), math.radians(tilt[1]), math.radians(yaw - hd)); bpy.context.view_layer.update()
         if ride: s.arm.matrix_world = Matrix(ride(t)) @ s.arm.matrix_world.copy()
@@ -220,7 +220,7 @@ def e07(E): p = A_(MICTOP.matrix_world.translation); E.zap((-11, 0, 1.4), p, 11,
 def e08(E): k = math.exp(-abs(E.u - 1.2) / .25); HORN.data.energy = 9e5 * k; sc.view_settings.exposure -= 1.5 * k; HORN.location.z = .25; FIG.location.z = 0; E.rim = .6
 def e11(E):
     h = E.u - 2.97; p = E.a.palm(); p[2] = .03; PWR(E, 16 if h > 0 else 8)
-    if h > 0: st, hd = X.streaks(p, h + .18, 21, n=19, reach=8., life=.7, e=14.); E.B.append(st); E.L += [(p + (.1, -.3, .5), 110 * math.exp(-h / .5), .05), *[(q + (0, 0, .15), 12) for q in hd[:3]]]; E.hit(p, (0, 0, 1), h, 23, .6)
+    if h > 0: st, hd = X.streaks(p, h + .18, 21, n=19, reach=8., life=.7, e=14.); E.B.append(st); E.L += [(p + (.3, -.3, .12), 55 * math.exp(-h / .5), .05), *[(q + (0, 0, .15), 12) for q in hd[:3]]]; E.hit(p, (0, 0, 1), h, 23, .6)
 def e12(E):
     g = sm(E.u, .2, 1.4); E.L.append(((-9.5, -.3, .5), 2600, .05)); E.rim = .5; E.S.append(X.wall((1.6, 0, 0), (0, 1, 0), 3.4, 2.1, g, 41)); E.lin = g; E.M.append(X.mist((1.8, 0, 0), 1.8, 1.2, g, E.t, 42))
 def e13(E):
@@ -243,7 +243,7 @@ def e25(E): PWR(E, 8); E.hit((-39.1, -13, 1.3), (-.2, -1, .4), E.u - 1.25, k=1.2
 def e27(E): E.aura(3, 8, 3); E.L += [((-39.2, -12.9, 2.5), 300, .5), ((-42.5, -13.5, 2.7), 260, 1.)]
 def e28(E): E.L += [((-39., -14.6, 2.3), 60, .4), ((-38.2, -12.6, 2.7), 260, 1.)]; h = E.u - .9; h > 0 and [E.zap(E.a.palm(), A_((-40.2, -15.6, 1.4)) + np.random.default_rng(i).normal(0, .12, 3), 30 + i, W=50, r=.006) for i in range(2)]; E.aura(4 + 16 * sm(E.u, .9, 1.8), 20, 14)
 def e30(E): PWR(E, 26, 28, 300)
-def shots(E, *to, W=4000): PWR(E, 22, 26, 160); [E.zap(E.a.palm(d), p, 33 + i, W=W, r=.03) for i, (d, p) in enumerate(zip("RL", to))]
+def shots(E, *to, W=4000, p=(22, 26, 160)): PWR(E, *p); [E.zap(E.a.palm(d), p, 33 + i, W=W, r=.03) for i, (d, p) in enumerate(zip("RL", to))]
 def pool(E, at, R=1.3, g=1.): E.M.append(X.mist((*at, 0), R, .5, g, E.t, 44, size=.35)); E.lin = max(E.lin, .5 * g)
 def e32(E): g = sm(E.u, .2, 1.6); pool(E, (3, 8), 1.5, g); E.L.append(((-7, -6, 16), 9000, .2)); E.rim = .5; E.b.horn.hide_render = False
 def horned(E, at, K, yaw, light): V, F, S = X.giant((*at, 0), K, 1., yaw, E.t); E.S.append(X.pinned(V, F, light))
@@ -321,11 +321,11 @@ D = {  # k=決めコマ(カット内の秒)
  "c24": dict(k=1.3, cam=((.6, .2, 1.3), (5.4, 5.2, 1.), 40), fx=e24),
  "c25": dict(k=1.35, A=P("c25", 1.1, yaw=152, tilt=lambda u: (-30 * sm(u, .85, 1.1) * (1 - sm(u, 1.25, 1.7)), 0), path=lambda u: (-33 - 6.9 * sm(u, .9, 1.7) ** .6, -5.5 - 9.2 * sm(u, .9, 1.7), .15 + .22 * sm(u, .9, 1.7) + .75 * math.sin(math.pi * sm(u, .9, 1.7)))), cam=((-38.5, -3.2, 1.7), (-33.2, -11.7, 1.2), 56), fx=e25),
  "c26": dict(k=2.3, B=P("c26", 0, (-.3, -1.), -75, mic="L"), cam=rel("B", 28, 2.3, 1.)),
- "c27": dict(k=2.6, A=P("c27", 0, (-39.9, -14.7, .37), 20, hd=-98), cam=((-39.9, -12.6, 1.57), (-40.1, -14.7, 1.02), 40), fx=e27),
+ "c27": dict(k=2.6, A=P("c27", 0, (-39.9, -14.7, .37), 20, hd=-98), cam=((-39.9, -12.6, 1.57), (-40.1, -14.7, 1.2), 52), fx=e27),
  "c28": dict(k=1.5, A=P("c28", 0, (-40.1, -14.9, .37), 0), cam=fixed(lambda c, u: ((-39., -15.2, 1.8), CH["A"].at("chest"), 50)), fx=e28),
  "c29": dict(k=1.8, cam=((10, -2.6, 1.7), (-30, 1, 4.5), 54)),
  "c30": dict(k=2., A=P("c30", 0, yaw=90, tilt=(0, -55), path=lambda u: (-25 + 3.2 * u, -11.9, 2 + 8.1 * u)), cam=lambda c, u: ((-9, -2.5, 1.6), (-24.6 + 3.2 * u, -11.9, 3.2 + 8.1 * u), 17), fx=e30),
- "c31": dict(k=2.2, A=P("c31", 0, RF, 137), cam=((-5.5, -10.5, 37.2), (-15.5, -15.6, 35.2), 42), fx=lambda E: shots(E, (0, 2, .1), (3, -2, .1))),
+ "c31": dict(k=2.2, A=P("c31", 0, RF, 137), cam=((-5.5, -10.5, 37.2), (-15.5, -15.6, 35.2), 42), fx=lambda E: shots(E, (0, 2, .1), (3, -2, .1), W=1200, p=(12, 12, 40))),
  "c32": dict(k=1.3, B=P("c12", 0, yaw=-49, path=lambda u: (3, 8, -1.5 * sm(u, .6, 3.2)), mic="L"), cam=((-2.4, 1.2, 1.5), (3.1, 8.2, 1.), 36), fx=e32),
  "c33": dict(k=1.4, cam=((6, 4, 26), (6, 6.8, 0), 42), fx=e33),
  "c34": dict(k=1.3, B=P("c34", 0, yaw=-49, path=lambda u: (9.5, 5.5, -1.7 * (1 - sm(u, .1, 1.)))), cam=rel("B", 12, 2.3, 1.), fx=e34),
