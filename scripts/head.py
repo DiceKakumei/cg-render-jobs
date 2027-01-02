@@ -210,20 +210,20 @@ def teeth(up=True, y0=-.1035, zc=1.6095):
     tt = np.linspace(0, 1, 400); wx, dy = (.0285, .046) if up else (.0262, .044); arc = np.stack([wx * np.sin(tt * np.pi / 2) ** .92, y0 + (0 if up else .0022) + dy * (1 - np.cos(tt * np.pi / 2)) ** .95], 1); L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(arc, axis=0), axis=1))]; sg = 1 if up else -1; ps, s = [], 0
     u = np.linspace(0, 2 * np.pi, 20, endpoint=False); pw = lambda v, e: np.sign(v) * np.abs(v) ** e
     for w, hgt, d in zip(wd, hh, th):
-        m = s + w / 2; s += w * 1.0; p = np.array([np.interp(m, L, arc[:, k]) for k in (0, 1)]); q = np.array([np.interp(m + .001, L, arc[:, k]) for k in (0, 1)]) - p; q /= np.linalg.norm(q); nrm = np.array((-q[1], q[0])); g = []
+        m = s + w / 2; s += w * 1.0; p = np.array([np.interp(m, L, arc[:, k]) for k in (0, 1)]); q = np.array([np.interp(m + .001, L, arc[:, k]) for k in (0, 1)]) - p; q /= np.linalg.norm(q); nrm = np.array((-q[1], q[0])); g = []; low = 0 if up else .0035 * ss((m - .026) / .014)   # 下の奥歯は低く(口を開けたとき塊に見えない)
         for v, sc, dp in ((-.02, .30, .25), (.0, .72, .42), (.03, .90, .55), (.10, .975, .70), (.3, 1., .92), (.55, .975, 1.), (.8, .90, 1.), (1.05, .78, .9), (1.3, .6, .7)):
-            x, y = pw(np.cos(u), .62) * w * .495 * sc, pw(np.sin(u), .75) * d * .5 * dp; c = p + nrm * (d * .5) + np.outer(x, q) + np.outer(y, nrm); g.append(np.c_[c, np.full(20, zc + sg * (v * hgt) - (0 if up else .0006))])
+            x, y = pw(np.cos(u), .62) * w * .495 * sc, pw(np.sin(u), .75) * d * .5 * dp; c = p + nrm * (d * .5) + np.outer(x, q) + np.outer(y, nrm); g.append(np.c_[c, np.full(20, zc + sg * (v * hgt) - (0 if up else .0006) - low)])
         V, F = patch(np.array(g)); F.append(tuple(range(19, -1, -1))); F = F if up else [f[::-1] for f in F]; ps.append((V, [q_ for f in F for q_ in ([f] if len(f) < 5 else [(f[0], f[i], f[i + 1]) for i in range(1, 19)])]))
     gum = []; ms = np.linspace(-L[-1], L[-1], 97)
     for m in ms:
         am = abs(m); p = np.array([np.interp(am, L, arc[:, k]) for k in (0, 1)]); q = np.array([np.interp(min(am + .001, L[-1]), L, arc[:, k]) - np.interp(min(am, L[-1] - .001), L, arc[:, k]) for k in (0, 1)]); q /= np.linalg.norm(q) + 1e-12; nrm = np.array((-q[1], q[0])); e_ = np.r_[0, np.cumsum(wd)]; i = min(np.searchsorted(e_, am, side="right") - 1, 6); f = (am - e_[i]) / wd[i]; hz = np.interp(am, e_[:-1] + wd / 2, hh) * (.80 + .16 * math.sin(math.pi * min(max(f, 0), 1)) ** .7)
-        r_ = [(.0004, hz), (-.0009, hz + .0012), (-.0016, hz + .004), (-.0008, hz + .010), (.010, hz + .012), (.013, hz + .003), (.0085, hz)]; gum.append([((p + nrm * d_)[0] * (1 if m >= 0 else -1), (p + nrm * d_)[1], zc + sg * z_) for d_, z_ in r_])
+        r_ = [(.0004, hz), (-.0009, hz + .0012), (-.0016, hz + .004), (-.0008, hz + .010), (.010, hz + .012), (.013, hz + .003), (.0085, hz)]; gum.append([((p + nrm * d_)[0] * (1 if m >= 0 else -1), (p + nrm * d_)[1], zc + sg * z_ - (0 if up else .0035 * ss((am - .026) / .014))) for d_, z_ in r_])
     G = np.array(gum); V, F = patch(G); F = F if not up else [f[::-1] for f in F]
     return mirror(*join(ps)), (V, F)
 
 
 def tongue(y0=-.096, zc=1.6035):
-    u, v = np.meshgrid(np.linspace(.03, np.pi - .03, 16), np.arange(24) / 24 * 2 * np.pi, indexing="ij"); x = .0195 * np.sin(u) ** .7 * np.cos(v); y = y0 + .026 - .026 * np.cos(u); z = zc + .0065 * np.sin(u) ** .6 * np.sin(v) - .0022 * ga(x, 0, .003) * (np.sin(v) > 0) - .004 * np.cos(u)
+    u, v = np.meshgrid(np.linspace(.03, np.pi - .03, 16), np.arange(24) / 24 * 2 * np.pi, indexing="ij"); y = y0 + .026 - .026 * np.cos(u); x = np.interp(y - y0, (0, .006, .016, .030, .052), (.004, .0115, .0150, .0165, .0160)) * np.sin(u) ** .35 * np.cos(v); z = zc + .0030 * ss((y - y0) / .03) + .0075 * np.sin(u) ** .6 * np.sin(v) - .0022 * ga(x, 0, .003) * (np.sin(v) > 0) - .004 * np.cos(u)
     V, F = patch(np.stack([x, y, z], -1)); return V, [f[::-1] for f in F]
 
 

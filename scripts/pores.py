@@ -28,7 +28,7 @@ for s in (1,-1):
     line(m([(13,ey-66),(10,ey-48),(13,ey-32)]),.8,2.0)
     line(m([(dx-42,ey+20),(dx-14,ey+33),(dx+22,ey+35),(dx+48,ey+24)]),1.1,1.9); line(m([(dx-36,ey+30),(dx-6,ey+46),(dx+26,ey+48)]),.6,1.8)
     for a,b in ((-9,-16),(2,1),(13,19)): line(m([(dx+54,ey+a),(dx+68,ey+(a+b)/2),(dx+84,ey+b)]),.5,1.2)
-    line(m([(45,545),(58,565),(68,590),(74,612)]),1.5,3.0); line(m([(52,560),(62,584),(66,604)]),.35,1.3)
+    line(m([(45,545),(58,565),(68,590),(74,612)]),1.1,3.2); line(m([(52,560),(62,584),(66,604)]),.35,1.3)
 Z=cv2.resize(Z,(1024,1024),interpolation=cv2.INTER_AREA)
 # 画素ごとの頭の位置と向き
 T_=V[F[:,:4]]; nf=np.cross(T_[:,2]-T_[:,0],T_[:,3]-T_[:,1]); vn=np.zeros_like(V); [np.add.at(vn,F[:,i],nf) for i in range(4)]; vn/=np.linalg.norm(vn,axis=1,keepdims=True)+1e-12; vn*=np.sign((vn[:,1]*(V[:,1]+.0)).sum())
@@ -40,6 +40,9 @@ face=ss((-pos[...,3]-.35)/.3)*ss((-pos[...,1]-.045)/.02)*ok; m=np.clip(S(E),0,1)
 AP,AW,AL=(float(v) for v in (sys.argv[4:7] or (17000,14000,8500)))      # 65535=2mm
 dh=m*(AP*S(pore)+AW*S(wr-G(wr,9)))-AL*S(Z)*fm; h2=h+dh
 hue=W/np.maximum(L[...,None],12); hue=hue-G(hue,14); red=np.clip(hue[...,2]-hue.mean(-1),0,.10); c=m[...,None]*(.35*S(pore)[...,None]+S(red)[...,None]*np.array([-.9,-.7,.5],np.float32)); c=c-(S(np.clip(Z,0,1))*fm)[...,None]*np.array([.12,.10,.05],np.float32)      # 赤みだけ移す(元画像のテカりの白を移すと、灰緑に濁る)
+yy,xx=np.mgrid[:E.shape[0],:E.shape[1]].astype(np.float32); el=lambda x,y,a,b: np.clip(1.6-1.6*((xx-x)**2/a**2+(yy-y)**2/b**2),0,1)      # ひげのそり跡: 鼻の下・あご・あごの横(薄く)
+st=S(G(np.maximum(np.maximum(el(511,614,66,24),el(512,732,72,52)),.5*el(512,715,150,95)*(yy>655)),5))*m; dots=G((np.random.default_rng(7).random(st.shape)<.035).astype(np.float32),.7)*3
+c=c+st[...,None]*np.array([-.01,-.055,-.10],np.float32)-(st*dots)[...,None]*.20
 col2=col*(1+np.clip(c,-.3,.3))
 for e,a,t_ in (('_h',h2,np.uint16),('_col',col2,np.uint8)): cv2.imencode('.png',np.clip(a,0,np.iinfo(t_).max).astype(t_))[1].tofile(dst+e+'.png')
 shutil.copy(src+'.npz',dst+'.npz'); print('流れ px',abs(f).mean().round(2),abs(f).max().round(1),'向き',(vn[:int(D['n']),1][V[:int(D['n']),1]<-.1]).mean().round(2),'使う画素',int((m>.5).sum()),'凹凸 mm 99%',(np.percentile(abs(dh[m>.5]),99)/65535*2).round(3),'皺の深さ mm',(AL*S(Z)*fm).max()/65535*2)

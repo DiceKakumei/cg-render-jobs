@@ -65,7 +65,7 @@ def build(who, lk, base="base", seed=3, rest=None):
     u, w = np.meshgrid(np.linspace(.05, np.pi - .05, 10), np.arange(14) / 14 * 2 * np.pi, indexing="ij"); ps = []
     for i, r_, sx in ((0, (.0032, .0028, .0024), 1),): a, q = M.patch(np.stack([np.sin(u) * np.cos(w), -np.cos(u), np.sin(u) * np.sin(w)], -1) * r_ + V[E[i]] + (sx * .0018, .0040, 0)); ps.append((a, [j[::-1] for j in q]))
     O["caruncle"] = mesh("caruncle", *M.mirror(*M.join(ps)), plain("caruncle", (.52, .19, .16), .22))
-    mt = {"teeth": plain("teeth", (.76, .68, .57), .45, .5), "gum": plain("gum", (.42, .09, .08), .25), "tongue": plain("tongue", (.45, .12, .11), .35, .5, .5)}; seam = V[int(D["mouth_ring"][0])]; T0 = M.teeth(True)[0][0]; off = np.array((0, seam[1] + .0035 - T0[:, 1].min(), seam[2] - .0004 - T0[:, 2].min()))
+    mt = {"teeth": plain("teeth", (.76, .68, .57), .45, .5), "gum": plain("gum", (.42, .09, .08), .25), "tongue": plain("tongue", (.60, .21, .19), .35, .5, .5)}; seam = V[int(D["mouth_ring"][0])]; T0 = M.teeth(True)[0][0]; off = np.array((0, seam[1] + .0035 - T0[:, 1].min(), seam[2] - .0004 - T0[:, 2].min()))
     parts = [(f"{a}_{'du'[up]}", p, a, up) for up in (True, False) for a, p in zip(("teeth", "gum"), M.teeth(up))] + [("tongue", M.tongue(), "tongue", False)]
     for nm, (v, f), k, up in parts:
         v = v + off + (0, 0 if up else .0032, -.0018 if up else -.0006); o = O[nm] = mesh(nm, v, f, mt[k])   # 下の歯と歯ぐきは少し奥(あごの皮ふから出ないように)
