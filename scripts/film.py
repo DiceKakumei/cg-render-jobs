@@ -69,7 +69,7 @@ class Char:
         for v, q, w in zip(N_, C_, w_):
             dl = (v.co - q) * w; v.co = q + dl
             for l in SH: v[l] = v[l] + dl
-        bm.verts.index_update(); ri, pi = [v.index for v in E], A_([[v.index for v in w] for w in rows[1:]]).astype(int); bm.to_mesh(hd.data); bm.free(); hd.data.update(); head_bl.attach(O, a, m, o)
+        bm.verts.index_update(); ri, pi = [v.index for v in E], A_([[v.index for v in w] for w in rows[1:]]).astype(int); bm.to_mesh(hd.data); bm.free(); hd.data.update(); head_bl.attach(O, a, m, low=NECK)
         kd = KDTree(len(o.data.vertices)); [kd.insert(v.co, v.index) for v in o.data.vertices]; kd.balance(); gn = lambda ob, i: {ob.vertex_groups[g.group].name: g.weight for g in ob.data.vertices[i].groups}; RW_ = [gn(hd, i) for i in ri]
         for w, z in zip(pi, Z):
             f = sm(z, zt - .05, zt)

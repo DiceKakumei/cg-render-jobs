@@ -150,9 +150,9 @@ def express(O, **kw):
             for k in o.data.shape_keys.key_blocks[1:]: k.value = kw.get(k.name, 0.)
 
 
-def attach(O, arm, m, body=None):
-    """骨 neck・head につなぐ。あごは高さが低くても head。bodyを渡すと、首の輪の近くは体の重みに合わせる"""
-    sk = O["head"]; V = np.array([v.co for v in sk.data.vertices]); k = M.ss((-V[:, 1] - .046) / .034) + M.ss((V[:, 2] - 1.625) / .02); Q = V.copy(); Q[:, 2] += .05 * np.clip(k, 0, 1); Q[:, 0] *= .3; W = rig.weights(Q, m, False); w = np.broadcast_to(W["head"], len(V)) / np.maximum(W["head"] + W["neck"] + W["chest"], 1e-6); w = np.array(w)
+def attach(O, arm, m, body=None, low=0.):
+    """骨 neck・head につなぐ。あごは高さが低くても head。bodyを渡すと、首の輪の近くは体の重みに合わせる。low=頭を下げた量(重みは下げる前の高さで決める。今の高さだと、あごの下が首について、見上げたとき二重あごになる)"""
+    sk = O["head"]; V = np.array([v.co for v in sk.data.vertices]) + (0, 0, low); k = M.ss((-V[:, 1] - .046) / .034) + M.ss((V[:, 2] - 1.625) / .02); Q = V.copy(); Q[:, 2] += .05 * np.clip(k, 0, 1); Q[:, 0] *= .3; W = rig.weights(Q, m, False); w = np.broadcast_to(W["head"], len(V)) / np.maximum(W["head"] + W["neck"] + W["chest"], 1e-6); w = np.array(w)
     if body:
         B = np.array([v.co for v in body.data.vertices]); top = np.nonzero(B[:, 2] > B[abs(B[:, 0]) < .07, 2].max() - .008)[0]; ih, d = body.vertex_groups["head"].index, ((V[:, None, :] - B[top][None]) ** 2).sum(2) if len(top) < 400 else None; near = top[d.argmin(1)]; f = 1 - M.ss(np.sqrt(d.min(1)) / .012)
         bw = np.array([sum(g.weight for g in body.data.vertices[i].groups if g.group == ih) for i in near]); w = w * (1 - f) + bw * f
