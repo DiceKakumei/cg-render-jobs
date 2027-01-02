@@ -209,7 +209,7 @@ def dust(o, d, t, seed, n=16, size=(.25, .9), speed=(.8, 5.), spread=.8, life=2.
     """粉じん(板の集まり。ボリュームは使わない)。返り値: 中心[N,3]・半径[N]・濃さ[N]・模様のずれ[N]"""
     g = rnd(seed); age = t - g.uniform(0, .12, n); v = unit(np.asarray(d, float) + g.normal(size=(n, 3)) * spread) * g.uniform(*speed, n)[:, None]; v[:, 2] = np.abs(v[:, 2]); L = life * g.uniform(.6, 1, n); A = np.maximum(age, 0)
     p = np.asarray(o, float) + v * ((1 - np.exp(-drag * A)) / drag)[:, None] + UP * (rise * A)[:, None]; r = size[0] + (size[1] - size[0]) * (1 - np.exp(-1.6 * A)) * g.uniform(.6, 1, n)
-    al = a * sm(age / .08) * (1 - sm(age / L)); p[:, 2] = np.maximum(p[:, 2], r * .6); k = al > .004; return p[k], r[k], al[k], g.uniform(0, 50, n)[k]
+    al = a * sm(age / .08) * (1 - sm(age / L)) * np.exp(-np.maximum(p[:, 2] - o[2], 0) / (2.5 * size[1])); p[:, 2] = np.maximum(p[:, 2], r * .6); k = al > .004; return p[k], r[k], al[k], g.uniform(0, 50, n)[k]
 
 
 # ---- Blender ----
@@ -218,7 +218,7 @@ class Stage:
     def __init__(s, n_lights=8):
         import bpy
         s.bpy = bpy; s.ob = {}; s.L = []
-        for k, f in (("bolt", s._bolt), ("shadow", s._shadow), ("dust", s._dust), ("smoke", lambda: s._dust((.004, .003, .006, 1))), ("rock", s._rock)):
+        for k, f in (("bolt", s._bolt), ("shadow", s._shadow), ("dust", s._dust), ("smoke", lambda: s._dust((.004, .003, .006, 1), 2., (.15, .42, .72, 5))), ("rock", s._rock)):
             me = bpy.data.meshes.new("fx_" + k); o = bpy.data.objects.new("fx_" + k, me); bpy.context.scene.collection.objects.link(o); me.materials.append(f()); s.ob[k] = o
         for k in ("bolt", "dust", "smoke"): s.ob[k].visible_shadow = s.ob[k].visible_diffuse = False      # 照らすのは光源の役。細い発光面に照らさせるとザラつく
         for i in range(n_lights): o = bpy.data.objects.new(f"fx{i}", bpy.data.lights.new(f"fx{i}", "POINT")); bpy.context.scene.collection.objects.link(o); s.L.append(o)
@@ -244,10 +244,11 @@ class Stage:
         fw = N("LayerWeight", Blend=.5); f2 = N("Math", operation="POWER"); f2.inputs[1].default_value = 2; f3 = N("Math", operation="MULTIPLY"); f4 = N("Math", operation="MULTIPLY_ADD"); f4.inputs[1].default_value = -.6; L(fw.outputs["Facing"], f2.inputs[0]); L(f2.outputs[0], f3.inputs[0]); L(up.outputs[0], f3.inputs[1]); L(f3.outputs[0], f4.inputs[0]); L(a, f4.inputs[2])      # 床に寝た影はほどかない
         d = N("Math", operation="SUBTRACT"); L(f4.outputs[0], d.inputs[0]); L(mr.outputs[0], d.inputs[1]); g = N("Math", operation="MULTIPLY"); g.inputs[1].default_value = 3.5; g.use_clamp = True; L(d.outputs[0], g.inputs[0]); x = N("MixShader"); L(g.outputs[0], x.inputs[0]); L(N("BsdfTransparent").outputs[0], x.inputs[1]); L(b.outputs[0], x.inputs[2]); L(x.outputs[0], out); return m
 
-    def _dust(s, col=(.34, .32, .30, 1)):
-        m, N, L, a, out = s._mat("dust"); uv = N("UVMap"); uv.uv_map = "uv"; ln = N("VectorMath", operation="LENGTH"); L(uv.outputs[0], ln.inputs[0]); mr = N("MapRange", From_Min=.15, From_Max=1., To_Min=1., To_Max=0.); mr.interpolation_type = "SMOOTHSTEP"; L(ln.outputs["Value"], mr.inputs["Value"])
-        of = N("Attribute"); of.attribute_name = "off"; no = N("TexNoise"); no.noise_dimensions = "4D"; no.inputs["Scale"].default_value = 1.6; no.inputs["Detail"].default_value = 5; L(uv.outputs[0], no.inputs["Vector"]); L(of.outputs["Fac"], no.inputs["W"]); nr = N("MapRange", From_Min=.42, From_Max=.72, To_Min=0., To_Max=1.); L(no.outputs[0], nr.inputs["Value"]); x = mr.outputs[0]
+    def _dust(s, col=(.34, .32, .30, 1), top=.45, pat=(0., .34, .68, 3)):      # top=板1枚の濃さの上限。Cyclesは濃さが 1/(1+3×色) (この色で.51)を超えた所だけノイズ除去の手がかりを粉じんへ切り替え、そこが石のような輪郭になる
+        m, N, L, a, out = s._mat("dust"); uv = N("UVMap"); uv.uv_map = "uv"; ln = N("VectorMath", operation="LENGTH"); L(uv.outputs[0], ln.inputs[0]); mr = N("MapRange", From_Min=pat[0], From_Max=1., To_Min=1., To_Max=0.); mr.interpolation_type = "SMOOTHSTEP"; L(ln.outputs["Value"], mr.inputs["Value"])
+        of = N("Attribute"); of.attribute_name = "off"; no = N("TexNoise"); no.noise_dimensions = "4D"; no.inputs["Scale"].default_value = 1.6; no.inputs["Detail"].default_value = pat[3]; L(uv.outputs[0], no.inputs["Vector"]); L(of.outputs["Fac"], no.inputs["W"]); nr = N("MapRange", From_Min=pat[1], From_Max=pat[2], To_Min=0., To_Max=1.); nr.interpolation_type = "SMOOTHSTEP" if top < 1 else "LINEAR"; L(no.outputs[0], nr.inputs["Value"]); x = mr.outputs[0]
         for y in (nr.outputs[0], a): q = N("Math", operation="MULTIPLY"); L(x, q.inputs[0]); L(y, q.inputs[1]); x = q.outputs[0]
+        q = N("Math", operation="SMOOTH_MIN"); q.inputs[1].default_value = top; q.inputs[2].default_value = .3; L(x, q.inputs[0]); x = q.outputs[0]
         ad = N("MixShader"); L(N("BsdfDiffuse", Color=col).outputs[0], ad.inputs[1]); L(N("BsdfTranslucent", Color=col).outputs[0], ad.inputs[2])
         mx = N("MixShader"); L(x, mx.inputs[0]); L(N("BsdfTransparent").outputs[0], mx.inputs[1]); L(ad.outputs[0], mx.inputs[2]); L(mx.outputs[0], out); return m
 
@@ -302,4 +303,5 @@ if __name__ == "__main__":      # 自己検査: 同じ時刻なら同じ形、�
         for t in (0, .1, .3, .5, 1., 3.):
             a, b = h(t), h(t); assert np.array_equal(a[0], b[0]) and np.isfinite(a[0]).all(), (i, t); assert not a[1] or max(map(max, a[1])) < len(a[0]), (i, t)
     assert mk[7](3.)[0][:, 2].min() >= -1e-6 and np.allclose(mk[7](6.)[0], mk[7](8.)[0]); assert lag(f, .25) < .3 < lag(f, .5) and lag(f, 1.5) == 0 and lag(f, .95) > 0; assert lining(0)[1] == 0 < lining(.5)[1] < lining(1)[1]
+    D = lambda d: dust((0, 0, 0), d, .6, 11, n=200, spread=.01, speed=(4, 4)); a, b, c = D((0, 0, 1)), D((0, 0, 1)), D((1, 0, 0)); assert all(map(np.array_equal, a, b)) and a[2].mean() < .8 * c[2].mean() and not len(dust((0, 0, 0), (0, 0, 1), 0, 11)[0])      # 上へ飛んだ粉じんほど薄い
     print("ok", [len(h(.5)[0]) for h in mk])

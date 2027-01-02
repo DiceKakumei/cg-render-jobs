@@ -381,9 +381,9 @@ def haze(t):
     """ビル(153.5秒)と塔(230.5秒)が落ちた後、ずっと舞う粉じん。落ちた直後が濃く、だんだん薄くなるが消えない。足元から巻く煙・高くかかる煙・カメラの近くの細かい粒"""
     G = max(sm(t, a, a + 1.5) * (.7 + .3 * math.exp(-max(0., t - a - 1.5) / 8)) for a in (153.5, 230.5)); c = A_(cam.matrix_world.translation); w = lambda x, lo, hi: lo + (x - lo) % (hi - lo); O = []
     if G < .01: return O
-    for n, x0, x1, ym, L, z0, z1, r0, r1, a, sd in ((130, -32, 24, 11, 9., .2, 4.5, .7, 3.2, 2.2, 301), (30, -60, 26, 13, 21., 3., 12., 5., 10., 1.6, 302)):
+    for n, x0, x1, ym, L, z0, z1, r0, r1, a, sd in ((110, -32, 24, 11, 9., .2, 4.5, .8, 3.6, 1., 301), (24, -60, 26, 13, 21., 2., 9., 5.5, 10.5, .7, 302)):
         g = np.random.default_rng(sd); q = (t / L + g.random(n)) % 1; x = w(g.uniform(x0, x1, n) + .35 * t, x0, x1); y = g.uniform(-ym, ym, n) + .5 * np.sin(t * .3 + g.uniform(0, 6, n)); rr = (r0 + (r1 - r0) * q) * g.uniform(.7, 1.2, n)
-        P = np.stack([x, y, np.array([ab.ground(u, v) for u, v in zip(x, y)]) + z0 + (z1 - z0) * q * g.uniform(.5, 1, n) + rr * .5], 1); d = np.linalg.norm(P - c, axis=1); O.append((P, rr, G * a * np.sin(np.pi * q) * X.sm((d - rr - 1.) / 4), g.uniform(0, 50, n) + t * .06))
+        P = np.stack([x, y, np.array([ab.ground(u, v) for u, v in zip(x, y)]) + z0 + (z1 - z0) * q * g.uniform(.5, 1, n) + rr * .5], 1); d = np.linalg.norm(P - c, axis=1); O.append((P, rr, G * a * np.exp(-(z0 + (z1 - z0) * q + rr * .5) / 6) * np.sin(np.pi * q) * X.sm((d - rr - 1.) / 4), g.uniform(0, 50, n) + t * .06))
     g = np.random.default_rng(303); f = A_(cam.matrix_world.to_3x3() @ Vector((0, 0, -1))); m = c + f * 5; P = m + w(g.uniform(-4, 4, (400, 3)) + A_((.25, .05, .06)) * t - m, -4, 4); d = (P - c) @ f
     O.append((P, g.uniform(.005, .022, 400), np.where(d > 1.2, min(1., G * 1.6) * .8, 0.), g.uniform(0, 50, 400))); return O
 
