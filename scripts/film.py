@@ -80,8 +80,8 @@ class Char:
     def show(s, on): [setattr(o, "hide_render", not on) for o in s.all]; s.horn.hide_render = True
 
     def pose(s, u, t, clip, t0=0., at=(0, 0), yaw=0., mic=None, face=None, hd=0., path=None, tilt=(0, 0), ride=None, hands={}, hold=None, still=True, level=None, raw=False, **_):
-        """clip=picks.json のキー、t0=カットの頭で動きの何秒目か、at=そのときの立ち位置、path(u)=位置の上書き、hold=その秒で動きを止める、ride(t)=乗っている物の動き、hd=動き自体の向きのずれ、hands=HANDS の書き方の指の動き"""
-        c = s.clips.get(clip) or s.clips.setdefault(clip, AM.load_kimodo(str(H.parent / PICK[clip]))); R = s.R; T_ = lambda v: max(0., min(t0 + v, hold or 1e9, c.dur)); f = c.at(T_(u)); p = A_(path(u)) if path else A_(at); u0 = 0.; tilt = tilt(u) if callable(tilt) else tilt
+        """clip=picks.json のキー、t0=カットの頭で動きの何秒目か(関数なら、カットのu秒目に動きの何秒目を見せるか)、at=そのときの立ち位置、path(u)=位置の上書き、hold=その秒で動きを止める、ride(t)=乗っている物の動き、hd=動き自体の向きのずれ、hands=HANDS の書き方の指の動き"""
+        c = s.clips.get(clip) or s.clips.setdefault(clip, AM.load_kimodo(str(H.parent / PICK[clip]))); R = s.R; T_ = lambda v: max(0., min(t0(v) if callable(t0) else t0 + v, hold or 1e9, c.dur)); f = c.at(T_(u)); p = A_(path(u)) if path else A_(at); u0 = 0.; tilt = tilt(u) if callable(tilt) else tilt
         if path:      # 置き場所が動いている間は動きの側の移動を消し、止まっている間はそのまま使う(足が滑らない)
             u0 = u
             while u0 > min(0., u) + 1e-6 and abs(A_(path(u0 - 1 / 30))[:2] - p[:2]).max() < 1e-4: u0 = max(u0 - 1 / 30, min(0., u))
@@ -106,13 +106,13 @@ class Char:
     def coat(s, c, a, b, t, spec):
         """カットcの a〜b秒のコートを布で計算する。shortcut: 置き場所の移動(path・ride)で受ける風は入れていない。投げ飛ばされるカットで足りなければ風を足す"""
         if getattr(s, "key", None) == c and s.u0 <= a + .02 and b <= s.u1 + .02: return
-        P = [s.pose(a + (i - 24) / 30, t, raw=True, **spec) for i in range(25 + round((b - a) * 30))]; h = [p["hips"][0] for p in P]; o = Vector(); s.off = []      # 瞬間移動(c69)のコマは布に見せない。ずらした分は描くときに置き場所で戻す
+        n = 24 + round(30 * max(0., spec.get("t0", 0))) if c in BOW else 24; P = [s.pose(a + (i - n) / 30, t, raw=True, **spec) for i in range(n + 1 + round((b - a) * 30))]; h = [p["hips"][0] for p in P]; o = Vector(); s.off = []      # 瞬間移動(c69)のコマは布に見せない。ずらした分は描くときに置き場所で戻す
         for i, x in enumerate(h[:]):
             if i and (x - h[i - 1]).length * s.S > .25: o = o + h[i - 1] - x
             s.off.append(o.copy())
         for p, d in zip(P, s.off): p["hips"] = (p["hips"][0] + d, p["hips"][1])
-        s.off = s.off[24:]; h = [p["hips"][0] for p in P]; v = max((h[i + 12] - h[i]).length for i in range(len(h) - 12)) / .4 * s.S
-        s.arm.location = s.arm.rotation_euler = (0, 0, 0); bpy.context.view_layer.update(); walk = v > .6 and not spec.get("mic"); s.P = s.K.shot(s.arm, s.obs, P, str(out / f"coat_{c}.npz"), 1, 24, walk); s.key, s.u0, s.u1 = c, a, b; (out / f"coat_{c}.npz").unlink(); print("コート", c, "腰の速さm/s", round(v, 2), "歩き" if walk else "", flush=True)
+        s.off = s.off[n:]; h = [p["hips"][0] for p in P]; v = max((h[i + 12] - h[i]).length for i in range(len(h) - 12)) / .4 * s.S
+        s.arm.location = s.arm.rotation_euler = (0, 0, 0); bpy.context.view_layer.update(); walk = v > .6 and not spec.get("mic"); s.P = s.K.shot(s.arm, s.obs, P, str(out / f"coat_{c}.npz"), 1, n, walk); s.key, s.u0, s.u1 = c, a, b; (out / f"coat_{c}.npz").unlink(); print("コート", c, "腰の速さm/s", round(v, 2), "歩き" if walk else "", flush=True)
 
     def at(s, b, k=0.): q = s.arm.pose.bones[b]; return A_(s.arm.matrix_world @ q.head.lerp(q.tail, k))
     def palm(s, d="R"): return s.at("middle1." + d)
@@ -245,7 +245,9 @@ def e25(E): PWR(E, 8); E.hit((-39.1, -13, 1.3), (-.2, -1, .4), E.u - 1.25, k=1.2
 def e27(E): E.aura(3, 8, 3); E.L += [((-39.2, -12.9, 2.5), 300, .5), ((-42.5, -13.5, 2.7), 260, 1.)]
 def e28(E): E.L += [((-39., -14.6, 2.3), 60, .4), ((-38.2, -12.6, 2.7), 260, 1.)]; h = E.u - .9; h > 0 and [E.zap(E.a.palm(), A_((-40.2, -15.6, 1.4)) + np.random.default_rng(i).normal(0, .12, 3), 30 + i, W=50, r=.006) for i in range(2)]; E.aura(4 + 16 * sm(E.u, .9, 1.8), 20, 14)
 def e30(E): PWR(E, 26, 28, 300)
-def shots(E, *to, W=4000, p=(22, 26, 160)): PWR(E, *p); [E.zap(E.a.palm(d), p, 33 + i, W=W, r=.03) for i, (d, p) in enumerate(zip("RL", to))]
+def shots(E, *to, W=4000, p=(22, 26, 160)):      # 屋上のふちを越えてから落とす(まっすぐ結ぶと、ビルの壁を突き抜ける)
+    PWR(E, *p)
+    for i, (d, q) in enumerate(zip("RL", to)): a = E.a.palm(d); v = X.unit((A_(q) - a) * (1, 1, 0)); w = a + v * 2.2 + (0, 0, .35); E.zap(a, w, 33 + i, W=W, r=.012); E.B.append(X.bolt(w, q, E.t, 43 + i, e=42, r=.03))
 def pool(E, at, R=1.3, g=1.): E.M.append(X.mist((*at, 0), R, .5, g, E.t, 44, size=.35)); E.lin = max(E.lin, .5 * g)
 def e32(E): g = sm(E.u, .2, 1.6); pool(E, (3, 8), 1.5, g); E.L.append(((-7, -6, 16), 9000, .2)); E.rim = .5; E.b.horn.hide_render = False
 def horned(E, at, K, yaw, light): V, F, S = X.giant((*at, 0), K, 1., yaw, E.t); E.S.append(X.pinned(V, F, light))
@@ -301,12 +303,12 @@ D = {  # k=決めコマ(カット内の秒)
  "c02": dict(k=1.5, B=P("c01", 4 - 3, b0, -90, mic="both"), cam=rel("B", 14, 1.15, 1.27)),
  "c03": dict(k=2.5, A=P("c03", .3, (-19, 0), 90), B=P("c01", 0, b0, -90, mic="both"), cam=((2.6, -1.6, 1.75), (-16, .6, 3.2), 40)),
  "c04": dict(k=1.8, A=P("c11", 0, a0, 90, hold=2.7), cam=rel("A", -60, .55, bone="forearm.R"), fx=e04),
- "c05": dict(k=2.5, B=P("c05", 0, b0, -90, mic="L"), cam=rel("B", 38, 2.3, 1.)),
+ "c05": dict(k=3.2, B=P("c05", -1., b0, -90, mic="L", hold=2.), cam=rel("B", 38, 2.3, 1.)),
  "c06": dict(k=.9, A=P("c06", 0, a0, 90), cam=rel("A", -48, 1.5, 1.35), fx=e06),
- "c07": dict(k=1.5, B=P("c07", 0, b0, -90, mic=("L", .5, .9, (.5, .87))), cam=rel("B", 78, 2.6, 1.05), fx=e07),
- "c08": dict(k=1.2, B=P("c05", 2.5, b0, -90, hold=2.6, mic="L"), cam=((-7, -7.3, 2.2), (17, 15, 10), 59), fx=e08),
- "c09": dict(k=1.5, A=P("c09", 0, a0, 90), cam=rel("A", -25, .42)),
- "c10": dict(k=2.9, B=P("c10", 0, b0, -90, mic="L", face=dict(grin=1)), cam=rel("B", 22, .95, 1.25)),
+ "c07": dict(k=1.5, B=P("c07", 2., b0, -90, mic=("L", .5, .9, (.5, .87)), hold=3.1), cam=rel("B", 78, 2.6, 1.05), fx=e07),
+ "c08": dict(k=1.2, B=P("c05", 2., b0, -90, hold=2.05, mic="L"), cam=((-7, -7.3, 2.2), (17, 15, 10), 59), fx=e08),
+ "c09": dict(k=1.5, A=P("c09", lambda u: min(u, 1.5) - 1.5 * sm(u, 2.2, 3.3), a0, 90), cam=rel("A", -25, .42)),
+ "c10": dict(k=2.9, B=P("c10", 1.5, b0, -90, mic="L", face=dict(grin=1)), cam=rel("B", 22, .95, 1.25)),
  "c11": dict(k=3.15, A=P("c11", 1.5, (-11, 0), 90), cam=rel("A", -50, 2.1, .75, el=1), fx=e11),
  "c12": dict(k=1.5, A=P("c11", 4.5, (-11, 0), 90), B=P("c12", 0, b0, -90, mic="L"), cam=((-7, -5.5, 1.1), (.8, 0, 1.45), 32), fx=e12),
  "c13": dict(k=1.5, B=P("c13", 0, (0, 0, .82), -90, mic="L"), cam=((-4.5, -6.5, 1.), (.2, 0, 1.25), 30), fx=e13),
@@ -327,7 +329,7 @@ D = {  # k=決めコマ(カット内の秒)
  "c28": dict(k=1.5, A=P("c28", 0, (-40.1, -14.9, .37), 0), cam=fixed(lambda c, u: ((-39., -15.2, 1.8), CH["A"].at("chest"), 50)), fx=e28),
  "c29": dict(k=1.8, cam=((10, -2.6, 1.7), (-30, 1, 4.5), 54)),
  "c30": dict(k=2., A=P("c30", 0, yaw=90, tilt=(0, -55), path=lambda u: (-25 + 3.2 * u, -11.9, 2 + 8.1 * u)), cam=lambda c, u: ((-9, -2.5, 1.6), (-24.6 + 3.2 * u, -11.9, 3.2 + 8.1 * u), 17), fx=e30),
- "c31": dict(k=2.2, A=P("c31", 0, RF, 137), cam=((-5.5, -10.5, 37.2), (-15.5, -15.6, 35.2), 42), fx=lambda E: shots(E, (0, 2, .1), (3, -2, .1), W=1200, p=(12, 12, 40))),
+ "c31": dict(k=2.2, A=P("c31", 0, RF, 137), cam=((-8.6, -10.2, 38.3), (-13.8, -14.8, 35.3), 42), fx=lambda E: shots(E, (0, 2, .1), (3, -2, .1), W=1200, p=(12, 12, 40))),
  "c32": dict(k=1.3, B=P("c12", 0, yaw=-49, path=lambda u: (3, 8, -1.5 * sm(u, .6, 3.2)), mic="L"), cam=((-2.4, 1.2, 1.5), (3.1, 8.2, 1.), 36), fx=e32),
  "c33": dict(k=1.4, cam=((6, 4, 26), (6, 6.8, 0), 42), fx=e33),
  "c34": dict(k=1.3, B=P("c34", 0, yaw=-49, path=lambda u: (9.5, 5.5, -1.7 * (1 - sm(u, .1, 1.)))), cam=rel("B", 12, 2.3, 1.), fx=e34),
@@ -430,7 +432,7 @@ def haze(t, who):
     O.append((P, g.uniform(.005, .022, 400), np.where(d > 1.2, min(1., G * 1.6) * .8, 0.), g.uniform(0, 50, 400))); return O
 
 
-CAMS = {}
+CAMS = {}; BOW = ("c05", "c07", "c08", "c10")      # 頭を下げたカット。立った姿から布を計算する
 def frame(c, u):
     """カットcのu秒目を組み立てる。カメラは決めコマで決め、カットの間は動かさない(cam が関数2引数の物だけ動く)"""
     d = D[c]; cm = d["cam"]; move = callable(cm) and not hasattr(cm, "fix")
@@ -440,7 +442,7 @@ def frame(c, u):
     for w, s in CH.items():
         s.show(w in d)
         if w in d:
-            if w == "B": s.coat(c, *((0., SEC[IDS.index(c)]) if mov else (0. if c in ("c05", "c10") else u, u)), t, d[w])      # おじぎは立った姿から布を計算しないと、布が体に沈む
+            if w == "B": s.coat(c, *((0., SEC[IDS.index(c)]) if mov else (0. if c in BOW else u, u)), t, d[w])      # おじぎは立った姿から布を計算しないと、布が体に沈む
             s.pose(u, t, **d[w])
     b = d.get("B"); [setattr(o, "hide_render", not (b and b.get("mic"))) for o in MICS]
     if not move and not CAMS.get(c): CAMS[c] = clear(c, d, *(cm(d, u) if callable(cm) else cm))
