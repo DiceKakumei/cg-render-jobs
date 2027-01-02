@@ -17,8 +17,8 @@ def skin_mat(col, hgt, oil=1.):
     wr = N("TexNoise", {"Vector": N("Mapping", {"Vector": co, "Scale": (1., .25, .12)}).outputs[0], "Scale": 900., "Detail": 3.}).outputs[0]; fine = mth("ADD", mth("MULTIPLY", mth("SMOOTH_MIN", por, .55, .2), mth("SUBTRACT", 1., mth("MULTIPLY", lip, .9))), mth("ADD", mth("MULTIPLY", n2, .55), mth("MULTIPLY", mth("MULTIPLY", wr, lip), 1.6)))
     c = mix(1., c, mix(n1, (.86, .80, .78, 1), (1.16, 1.20, 1.20, 1)), "MULTIPLY"); big = N("Bump", {"Height": mix(tex, (.5, .5, .5, 1), img(hgt, True)), "Strength": 1., "Distance": .002}).outputs[0]; bm = lambda s: N("Bump", {"Height": fine, "Strength": s, "Distance": .00013 + .00009 * oil, "Normal": big}).outputs[0]
     ro = lambda k: mth("MULTIPLY", mth("SUBTRACT", mth("ADD", .47, mth("MULTIPLY", mth("SUBTRACT", n1, .5), .12)), mth("ADD", mth("MULTIPLY", lip, .12), mth("MULTIPLY", inn, .25))), k)
-    b = N("BsdfPrincipled", {"Base Color": c, "Roughness": ro(1.35 - .20 * oil), "Normal": bm(.35 + .60 * oil), "Subsurface Weight": 1., "Subsurface Radius": (1., .56, .355), "Subsurface Scale": .0016 - .0004 * oil, "IOR": 1.4, "Specular IOR Level": .32 + .08 * oil}, subsurface_method="RANDOM_WALK_SKIN")
-    b.inputs["Coat Weight"].default_value = .25 + .05 * oil; b.inputs["Coat IOR"].default_value = 1.4; t.links.new(ro(.80 - .03 * oil), b.inputs["Coat Roughness"]); t.links.new(bm(1. + .4 * oil), b.inputs["Coat Normal"]); t.links.new(b.outputs[0], out.inputs[0]); return m
+    b = N("BsdfPrincipled", {"Base Color": c, "Roughness": ro(1.35 - .20 * oil), "Normal": bm(.35 + .45 * oil), "Subsurface Weight": 1., "Subsurface Radius": (1., .56, .355), "Subsurface Scale": .0016 - .0004 * oil, "IOR": 1.4, "Specular IOR Level": .32 + .08 * oil}, subsurface_method="RANDOM_WALK_SKIN")
+    b.inputs["Coat Weight"].default_value = .25 + .05 * oil; b.inputs["Coat IOR"].default_value = 1.4; t.links.new(ro(.80 - .03 * oil), b.inputs["Coat Roughness"]); t.links.new(bm(1. + .2 * oil), b.inputs["Coat Normal"]); t.links.new(b.outputs[0], out.inputs[0]); return m
 
 
 def tear_mat():

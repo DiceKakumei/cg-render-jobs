@@ -22,13 +22,13 @@ def line(P,d,w):
     for i in range(79): cv2.line(T,tuple(int(v*2) for v in X[i]),tuple(int(v*2) for v in X[i+1]),float(a[i]),2)
     T=G(T,w*2); T/=max(T.max(),1e-6); np.add(Z,d*(T-.45*G(T,w*5)),out=Z)
 ex,ey=px(eye[0],-.1,eye[2]); dx=ex-512
-for y0,d in ((246,.55),(274,.8),(303,.6)): line([(440,y0+5),(480,y0),(520,y0+3),(565,y0-1),(602,y0+6)],d,1.5)
+for y0,d in ((250,.45),(277,.75),(304,.5)): line([(432,y0+2),(462,y0-5),(492,y0-1),(514,y0+6),(540,y0+1),(572,y0-5),(604,y0+3)],d,2.6)
 for s in (1,-1):
     m=lambda P:[(512+s*(x),y) for x,y in P]
-    line(m([(13,ey-66),(10,ey-48),(13,ey-32)]),.7,1.5)
-    line(m([(dx-42,ey+20),(dx-14,ey+33),(dx+22,ey+35),(dx+48,ey+24)]),.85,1.5); line(m([(dx-36,ey+30),(dx-6,ey+46),(dx+26,ey+48)]),.6,1.8)
+    line(m([(13,ey-66),(10,ey-48),(13,ey-32)]),.8,2.0)
+    line(m([(dx-42,ey+20),(dx-14,ey+33),(dx+22,ey+35),(dx+48,ey+24)]),1.1,1.9); line(m([(dx-36,ey+30),(dx-6,ey+46),(dx+26,ey+48)]),.6,1.8)
     for a,b in ((-9,-16),(2,1),(13,19)): line(m([(dx+54,ey+a),(dx+68,ey+(a+b)/2),(dx+84,ey+b)]),.5,1.2)
-    line(m([(45,545),(58,565),(68,590),(74,612)]),1.,2.2); line(m([(52,560),(62,584),(66,604)]),.35,1.3)
+    line(m([(45,545),(58,565),(68,590),(74,612)]),1.5,3.0); line(m([(52,560),(62,584),(66,604)]),.35,1.3)
 Z=cv2.resize(Z,(1024,1024),interpolation=cv2.INTER_AREA)
 # 画素ごとの頭の位置と向き
 T_=V[F[:,:4]]; nf=np.cross(T_[:,2]-T_[:,0],T_[:,3]-T_[:,1]); vn=np.zeros_like(V); [np.add.at(vn,F[:,i],nf) for i in range(4)]; vn/=np.linalg.norm(vn,axis=1,keepdims=True)+1e-12; vn*=np.sign((vn[:,1]*(V[:,1]+.0)).sum())
@@ -37,9 +37,10 @@ for i in range(0,len(UV),400):
     u=np.einsum('kj,njc->nkc',B,UV[i:i+400]); p=np.einsum('kj,njc->nkc',B,np.dstack([V[F[i:min(i+400,len(UV))]],vn[F[i:min(i+400,len(UV))],1]])); X=np.clip((u[...,0]*N).astype(int),0,N-1); Y=np.clip(((1-u[...,1])*N).astype(int),0,N-1); pos[Y,X]=p
 ok=pos[...,2]>0; PX,PY=(a.astype(np.float32) for a in px(pos[...,0],pos[...,1],pos[...,2])); S=lambda a:cv2.remap(a.astype(np.float32),PX,PY,cv2.INTER_CUBIC)*ok
 face=ss((-pos[...,3]-.35)/.3)*ss((-pos[...,1]-.045)/.02)*ok; m=np.clip(S(E),0,1)*face; fm=face*(pos[...,2]>1.55)
-AP,AW,AL=(float(v) for v in (sys.argv[4:7] or (26000,14000,7500)))      # 65535=2mm
+AP,AW,AL=(float(v) for v in (sys.argv[4:7] or (17000,14000,8500)))      # 65535=2mm
 dh=m*(AP*S(pore)+AW*S(wr-G(wr,9)))-AL*S(Z)*fm; h2=h+dh
-hue=W/np.maximum(L[...,None],12); hue=hue-G(hue,14); c=m[...,None]*(.45*S(pore)[...,None]+.9*np.dstack([S(np.clip(hue[...,i],-.12,.12)) for i in range(3)])); c=c-.10*(S(np.clip(Z,0,1))*fm)[...,None]; col2=col*(1+np.clip(c,-.3,.3))
+hue=W/np.maximum(L[...,None],12); hue=hue-G(hue,14); red=np.clip(hue[...,2]-hue.mean(-1),0,.10); c=m[...,None]*(.35*S(pore)[...,None]+S(red)[...,None]*np.array([-.9,-.7,.5],np.float32)); c=c-(S(np.clip(Z,0,1))*fm)[...,None]*np.array([.12,.10,.05],np.float32)      # 赤みだけ移す(元画像のテカりの白を移すと、灰緑に濁る)
+col2=col*(1+np.clip(c,-.3,.3))
 for e,a,t_ in (('_h',h2,np.uint16),('_col',col2,np.uint8)): cv2.imencode('.png',np.clip(a,0,np.iinfo(t_).max).astype(t_))[1].tofile(dst+e+'.png')
 shutil.copy(src+'.npz',dst+'.npz'); print('流れ px',abs(f).mean().round(2),abs(f).max().round(1),'向き',(vn[:int(D['n']),1][V[:int(D['n']),1]<-.1]).mean().round(2),'使う画素',int((m>.5).sum()),'凹凸 mm 99%',(np.percentile(abs(dh[m>.5]),99)/65535*2).round(3),'皺の深さ mm',(AL*S(Z)*fm).max()/65535*2)
 v=W*E[...,None]+W*.35*(1-E[...,None]); z=np.repeat((128+Z*110)[...,None],3,2)*.5+W*.5; cv2.imencode('.jpg',np.clip(np.hstack([v,z]),0,255).astype(np.uint8)[150:850])[1].tofile('work/pmask.jpg')

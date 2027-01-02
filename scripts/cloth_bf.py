@@ -4,6 +4,7 @@
 import bpy, math
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
+from mathutils.bvhtree import BVHTree
 import body, body_f, rig, sew, cloth as C
 S2 = (1, -1)
 base = body_f.build
@@ -174,23 +175,43 @@ def calm(arm, poses, keep=.25):
     return [{**p, **{n: (p[n][0], s[n][1].slerp(p[n][1], keep)) for n in A}} for p in poses]
 
 
-def gate(arm, pose):
-    """コートの外へ出ている手の、助走の通り道 {骨: [(助走の割合, 向き)]}。下ろした手はコートの内側にあるので、まっすぐ上げると布を突き抜ける。体の中央の前あきを通して前へ出し、それから目的の位置へ(前身頃は腕の外側へ押しのけられる)"""
+def gate(arm, pose, wide=False):
+    """コートの外へ出ている手の、助走の通り道 {骨: [(助走の割合, 向き)]}。下ろした手はコートの内側にあるので、まっすぐ上げると布を突き抜ける。体の中央の前あきを通して前へ出し、それから目的の位置へ(前身頃は腕の外側へ押しのけられる)。wide=腕を前に伸ばしたまま横へ回してから、ひじを引く"""
     sew.blend(arm, {}, pose, 1.); bpy.context.view_layer.update(); PB = arm.pose.bones; h, c = PB["hips"], PB["chest"]; L = c.matrix.to_3x3() @ c.bone.matrix_local.to_3x3().inverted() @ Vector((1, 0, 0)); L.z = 0; L.normalize(); F = L.cross(Vector((0, 0, 1)))   # 前は胸の左右の向きから出す(深いおじぎでは、胸の前が真下や後ろを向く)
     O = []; K = {}
     for n in "LR":
         d = PB[f"hand.{n}"].head - h.head; f = d @ F
         if f > .10 and math.hypot(d @ L / .24, f / .17) > 1: O.append(n)   # .24・.17=垂れたコートの横・前の内寸。下ろした手は、前へ .10 か 1 のどちらかに届かない(film の動き45カットの頭で確認)
-    for t, x, y, z in ((.35, .08, -.20, .95), (.60, .06, -.36, 1.04)) if O else ():
+    for t, x, y, z in ((.35, .08, -.20, .95), (.60, .06, -.36, 1.04), *(((.82, .26, -.34, 1.04),) if wide else ())) if O else ():
         start(arm); [sew.reach(arm, n, (x if n == "L" else -x, y, z)) for n in O]; [K.setdefault(f"{b}.{n}", []).append((t, PB[f"{b}.{n}"].rotation_quaternion.copy())) for n in O for b in ("upper_arm", "forearm")]
     print("@前あきを通す手", "".join(O) or "なし"); return K
 
 
+def bare(arm, core, X, s):
+    """上腕・ひじのうち、コートの布に覆われていない割合。腕の中心から体の外向き(横〜真後ろ)へ線を飛ばす。前あきから前へ出た部分は数えない。めり込みの検査は、布が腕の反対側へ抜けると見つけられない"""
+    PB = arm.pose.bones; t = BVHTree.FromPolygons(np.asarray(X, float).tolist(), [p.vertices[:] for p in core.data.polygons]); c = PB["chest"]; H = c.matrix.to_3x3() @ c.bone.matrix_local.to_3x3().inverted(); k = 1 if s == "L" else -1
+    o, b = H @ Vector((k, 0, 0)), H @ Vector((0, 1, 0)); o.z = b.z = 0; o.normalize(); b.normalize(); S, E, W = (PB[f"{n}.{s}"].head.copy() for n in ("upper_arm", "forearm", "hand")); r = []
+    for p in [S.lerp(E, f) for f in np.linspace(.3, 1, 8)] + [E.lerp(W, .15)]:
+        if (p - c.head).dot(b) < -.14: continue
+        for a in (0, 30, 60, 90): d = o * math.cos(math.radians(a)) + b * math.sin(math.radians(a)); r.append(t.ray_cast(p + d * .024, d)[0] is None)
+    return float(np.mean(r)) if r else 0.
+
+
 def bake(arm, poses, path, f0=1, run=24, hands=True, up=""):
     """1カットぶんのコートを計算して焼く。poses=[sew.grab(arm)...](1コマ1つ)。hands=False は手との当たりを外す(歩き・走り)。up="L"・"R"・"LR": 横へ上げる腕。その腕の上に布を乗せて留める"""
-    via = gate(arm, poses[0]) if hands and not up else {}; c, hold = lift(arm, up) if up else (bpy.data.objects["core_B_coat"], lambda: None); out = sew.bake(arm, c, COLS if hands else COLS[:2], poses, start(arm), f0, path, max(run, 32) if via else run, follow=lambda: (pad(arm), hold()), via=via)
+    via = gate(arm, poses[0]) if hands and not up else {}; c, hold = lift(arm, up) if up else (bpy.data.objects["core_B_coat"], lambda: None); arms = "LR" if hands and not up else ""; best = None
+    for run_, q, wide in ((max(run, 32) if via else run, 8, False), (48, 16, False), (48, 16, True))[:3 if via else 2]:   # ひじが布を素通りしたら、細かく・ゆっくり、次に前から回して、計算し直す
+        if wide: via = gate(arm, poses[0], True)
+        X = sew.bake(arm, c, COLS if hands else COLS[:2], poses, start(arm), f0, None, run_, q, follow=lambda: (pad(arm), hold()), via=via); e = {s: 0. for s in arms}
+        for i in sorted({0, len(poses) // 2, len(poses) - 1}) if arms else ():
+            sew.blend(arm, {}, poses[i], 1.); bpy.context.view_layer.update(); e = {s: max(e[s], bare(arm, c, X[i], s)) for s in arms}
+        if arms: print("@ひじの見え 助走", run_, "細かさ", q, "前から回す" if wide else "", {s: round(x, 2) for s, x in e.items()})
+        m = max(e.values(), default=0.)
+        if best is None or m < best[0]: best = (m, X)
+        if m <= .05: break
+    if path: np.savez_compressed(path, f0=f0, core=best[1])
     if up: bpy.data.objects.remove(c)
-    return out
+    return best[1]
 
 
 def shot(arm, obs, poses, path, f0=1, pre=0, walk=False, up=""):

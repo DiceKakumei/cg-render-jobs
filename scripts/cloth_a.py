@@ -15,12 +15,46 @@ PL = [(.868, .092, .0905, -.110, .125), (.845, .093, .0930, -.109, .120), (.815,
       (.243, .095, .0640, -.056, .086), (.226, .094, .0560, -.048, .078), (.100, .092, .0345, -.020, .058)]
 TE = [(.940, .172, -.112, .128), (.955, .172, -.113, .126), (.970, .168, -.116, .118), (1.000, .163, -.120, .110), (1.060, .160, -.124, .104), (1.130, .162, -.127, .108), (1.190, .165, -.132, .113), (1.245, .170, -.138, .118), (1.300, .174, -.142, .124),
       (1.350, .174, -.137, .126), (1.402, .170, -.118, .124), (1.447, .160, -.091, .112, 0, .020), (1.478, .118, -.066, .095, .004, .012), (1.498, .078, -.054, .084, .016, .006)]
-BL = body.LEG[:12] + [(.296, .092, .0590, -.033, .090), (.240, .092, .0560, -.031, .086), (.190, .092, .0525, -.030, .078), (.140, .092, .0500, -.033, .075), (.112, .092, .0505, -.040, .077)]
+BL = body.LEG[:12] + [(.296, .092, .0575, -.033, .081), (.240, .092, .0560, -.031, .083), (.190, .092, .0525, -.030, .078), (.140, .092, .0500, -.033, .075), (.112, .092, .0505, -.040, .077)]
 BF = [(.020, .080, 25, .0935, .0500, .060, .070), (-.018, .068, 62, .0955, .0520, .048, .050), (-.062, .058, 84, .0975, .0545, .043, .042), (-.110, .055, 90, .0995, .0600, .039, .036), (-.152, .054, 90, .1005, .0600, .038, .036), (-.184, .050, 90, .1005, .0500, .031, .030)]
 SO = [(.090, 0, 0), (.083, -.024, .024), (.060, -.036, .036), (.010, -.036, .037), (-.040, -.038, .042), (-.090, -.048, .054), (-.135, -.050, .056), (-.170, -.041, .045), (-.194, -.024, .027), (-.208, 0, 0)]
 OPEN = lambda z: float(np.interp(z, [.96, 1.05, 1.20, 1.36, 1.46, 1.51], [.094, .080, .056, .045, .054, .064]))
 S2 = (1, -1)
 sm = lambda x: (lambda t: t * t * (3 - 2 * t))(np.clip(x, 0, 1))
+
+
+# ---- 安全靴の形
+cap = lambda u: -.124 - .016 * np.sqrt(np.clip(1 - (u / .052) ** 2, 0, 1))         # つま先の切り替えの y(u=中心からの横)
+ctr = lambda z: .020 + .40 * (z - .030)                          # かかとの当て革の前のふちの y
+
+
+def boot_shape(P, N):
+    """靴の面: 下側を靴底の輪郭までまっすぐ下ろし(素のままだと内へ丸まり、靴底が段になって見える)、切り替えの段と足首の折れじわを付ける"""
+    P = P.copy(); q = np.column_stack([np.abs(P[:, 0]), P[:, 1]]); z = P[:, 2]; H = C.hull(q[z < .085]); A, B = H, np.roll(H, -1, 0); U = B - A
+    t = np.clip(((q[:, None] - A) * U).sum(2) / (U * U).sum(1), 0, 1); E = A + U * t[..., None]; k = np.linalg.norm(q[:, None] - E, axis=2).argmin(1); E = E[np.arange(len(P)), k]; O = np.column_stack([U[k, 1] * np.sign(P[:, 0]), -U[k, 0], 0 * z]) / np.linalg.norm(U[k], axis=1)[:, None]
+    z = z - np.maximum(z - .0243, 0) * sm((np.linalg.norm(q - E, axis=1) - .003) / .020) * (1 - sm((z - .050) / .030)); P[:, 2] = z   # かかとの裏の丸みは、広げずに靴底の中へ下げる(広げると面が折り重なる)
+    g = (.97 * sm((z - .0242) / .0035) * (1 - sm((z - .035) / .044)))[:, None]; q = q + (E - q) * g; P[:, 0], P[:, 1] = np.sign(P[:, 0]) * q[:, 0], q[:, 1]; N = N * (1 - g) + O * g; N /= np.linalg.norm(N, axis=1, keepdims=True)   # 下ろした壁の向き
+    y, u = P[:, 1], np.abs(P[:, 0]) - .0965; f = sm((np.maximum(-N[:, 1], N[:, 2]) - .25) / .2) * (y < 0) * sm((y + .142) / .004)
+    d = .0018 * sm((cap(u) - y) / .003) + .0014 * sm((y - ctr(z)) / .003) * sm((.114 - z) / .003) + f * (.0014 * sm((.0265 - abs(u)) / .003) - .0026 * sm((.0075 - abs(u)) / .003))
+    L = [((s * (.0965 - a), y0, h0), (s * (.0965 + b), y1, h1), w, h) for s in S2 for a, b, y0, h0, y1, h1, w, h in (
+        (.050, .052, -.030, .116, -.034, .122, .0055, -.0042), (.048, .054, -.022, .134, -.026, .140, .0060, -.0040), (.050, .050, -.020, .152, -.016, .158, .0070, -.0030), (.046, .050, -.018, .176, -.022, .170, .0080, -.0024),
+        (-.030, .052, -.098, .096, -.080, .070, .0060, -.0026), (.052, -.030, -.082, .070, -.098, .096, .0060, -.0026), (.040, .040, .070, .134, .070, .140, .0070, -.0030), (.042, .038, .072, .160, .072, .154, .0080, -.0026))]
+    return P + (C.folds(P + N * d[:, None], N, L, 9., .0014) - P) * sm((z - .033) / .010)[:, None]   # 靴底に隠れる所は動かさない
+
+
+def boot_sole(name, bo, s, mt, lth):
+    """作業靴の底: 靴の輪郭から4mm外、つま先の反り、かかとの段、側面の浅い溝、境目の帯と縫い目"""
+    o = np.array(C.outline(bo, s, .046, 0., 600)); K = 150; g = (1 - np.cos(np.pi * np.arange(K) / (K - 1))) / 2; yy, a, b = (np.interp(g, np.linspace(0, 1, len(o)), o[:, i]) for i in range(3)); R = np.concatenate([np.stack([b, yy], 1), np.stack([a, yy], 1)[::-1]]); m = len(R)
+    for _ in range(6): R = .5 * R + .25 * (np.roll(R, 1, 0) + np.roll(R, -1, 0))
+    T = np.roll(R, -2, 0) - np.roll(R, 2, 0); n = np.stack([T[:, 1], -T[:, 0]], 1); n /= np.linalg.norm(n, axis=1, keepdims=True); n *= np.sign((n * (R - R.mean(0))).sum()); R = R + .0040 * n; y = R[:, 1]
+    arc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(R, axis=0), axis=1))]); lug = .0015 * (arc % .019 < .0045)
+    top = .0285 + .0060 * sm((y + .05) / .06); bot = .007 * sm((y.min() + .055 - y) / .055) + .0085 * sm((y + .062) / .030) * (y < .010); h = top - bot
+    rows = [(bot, -.0030 - lug), (bot + .0010, -.0012 - lug), (bot + .0030, -lug), (bot + .46 * h, -lug), (bot + .48 * h, -.0014), (bot + .55 * h, -.0014), (bot + .57 * h, 0), (top - .0064, 0), (top - .0058, -.0014), (top - .0046, -.0014), (top - .0040, .0006), (top - .0007, .0006), (top, -.0002), (top, -.0090)]
+    V = np.concatenate([np.column_stack([s * (.0975 + (R + n * np.broadcast_to(d, m)[:, None])[:, 0]), (R + n * np.broadcast_to(d, m)[:, None])[:, 1], z]) for z, d in rows])
+    F = [(r * m + i, r * m + (i + 1) % m, (r + 1) * m + (i + 1) % m, (r + 1) * m + i) for r in range(len(rows) - 1) for i in range(m)] + [(i, i + 1, m - 2 - i, m - 1 - i) for i in range(m // 2 - 1)]
+    assert abs(V[:, 2].min()) < 1e-6, "足の裏の高さが変わった"
+    ob = C.fix(C.mesh(name, V, F, mt, np.column_stack([np.tile(arc, len(rows)), V[:, 2]]) + 5)); ob.data.set_sharp_from_angle(angle=math.radians(40)); w = R - .0019 * n
+    return ob, C.dashes(name + "_st", [np.column_stack([s * (.0975 + w[:, 0]), w[:, 1], top + .0002])], .0008, lth, .0062, .0042)
 
 
 def stand(arm):
@@ -35,7 +69,7 @@ def build(arm, m):
     tee = C.mat("A_tee", (98, 101, 106), .92, .0016, .00018, .26, spec=.2); cargo = C.mat("A_cargo", (59, 55, 57), .92, .0012, .0003, .16, spec=.18, wear=((76, 71, 69), .25)); thread = C.mat("A_thread", (52, 50, 52), .9); nthread = C.mat("A_nthread", (60, 50, 52), .9)
     lea = C.mat("A_leather", (68, 37, 27), .62, .0024, .00024, .24, spec=.3, wear=((104, 62, 42), .42)); tan = C.mat("A_tan", (176, 104, 54), .55, .0024, .0002, .15); lth = C.mat("A_lthread", (186, 150, 112), .8); steel = C.mat("A_steel", (150, 150, 152), .32, .003, .00002, .06, metal=1.); dark = C.mat("A_dark", (40, 41, 44), .4, .003, .00002, .1, metal=1.)
     red = C.mat("A_red", (168, 26, 24), .42, .004, .00001, .03); blue = C.mat("A_blue", (32, 84, 160), .42, .004, .00001, .03); orange = C.mat("A_orange", (214, 92, 24), .42, .004, .00001, .03); tape = C.mat("A_tape", (206, 204, 198), .6, .004, .00001, .03)
-    boot = C.mat("A_boot", (27, 25, 25), .74, .0030, .0003, .2, spec=.28, wear=((52, 47, 42), .20), mud=((88, 76, 60), .13)); rub = C.mat("A_sole", (44, 41, 38), .85, .003, .0002, .2, spec=.25, wear=((92, 82, 68), .4)); lace = C.mat("A_lace", (24, 23, 24), .9, .001, .0002)
+    boot = C.mat("A_boot", (27, 25, 25), .74, .0030, .0003, .2, spec=.28, wear=((52, 47, 42), .20), mud=((88, 76, 60), .13)); rub = C.mat("A_sole", (31, 30, 29), .85, .003, .0002, .2, spec=.25, wear=((66, 60, 52), .15), mud=((88, 76, 60), .035)); lace = C.mat("A_lace", (24, 23, 24), .9, .001, .0002)
     obs = []; add = lambda host, *o, rigid=None: [obs.append(C.bind(x, arm, m, host, rigid)) for x in o]
 
     # ---- ジャケット
@@ -83,13 +117,15 @@ def build(arm, m):
     for s in S2:
         x = lambda a: s * a
         pf += [((x(.03), -.10, .86), (x(.14), -.09, .80), .016, .005), ((x(.02), -.09, .82), (x(.11), -.10, .74), .016, .005), ((x(.04), .11, .84), (x(.16), .07, .80), .018, .006), ((x(.03), -.07, .58), (x(.15), -.07, .54), .014, .006), ((x(.15), -.06, .50), (x(.05), -.08, .46), .013, .006), ((x(.03), .05, .52), (x(.15), .06, .47), .014, .007),
-               ((x(.14), .07, .44), (x(.04), .08, .39), .015, .007), ((x(.04), -.06, .40), (x(.16), -.04, .36), .015, .007), ((x(.16), .02, .34), (x(.05), -.06, .30), .014, .008), ((x(.03), .05, .33), (x(.15), .08, .28), .014, .008), ((x(.02), 0, .36), (x(.03), -.05, .28), .014, .006), ((x(.17), -.03, .62), (x(.12), -.09, .57), .016, .005), ((x(.17), .04, .42), (x(.16), -.04, .39), .014, .006)]
+               ((x(.14), .07, .44), (x(.04), .08, .39), .015, .007), ((x(.04), -.06, .40), (x(.16), -.04, .36), .015, .007), ((x(.16), .02, .34), (x(.05), -.06, .30), .014, .008), ((x(.03), .05, .35), (x(.15), .08, .32), .014, .008), ((x(.02), 0, .37), (x(.03), -.05, .32), .014, .006), ((x(.17), -.03, .62), (x(.12), -.09, .57), .016, .005), ((x(.17), .04, .42), (x(.16), -.04, .39), .014, .006)]
     pt = C.garment("A_pants", body.build(TORSO=PT, LEG=PL), cargo, dict(T=(0, 3), C=(0, 0), L=(0, 15)), 3, lambda P, N: C.folds(P, N, [(a, b, w * .8, h * 1.7) for a, b, w, h in pf], 3., .0026)); C.drape(pt, arm, m, lambda: stand(arm), lambda P: np.maximum(sm((P[:, 2] - .93) / .05), sm((.274 - P[:, 2]) / .036)), .05,
-            calm=lambda P: np.maximum.reduce([.15 + 0 * P[:, 0], np.exp(-((P[:, 2] - .30) / .05) ** 2), .8 * np.exp(-((P[:, 2] - .50) / .05) ** 2), .6 * np.exp(-((P[:, 2] - .80) / .04) ** 2) * (abs(P[:, 0]) < .08)]) * (1 - .92 * np.maximum(C.boxes(P, [(.58, 1.90, .57, .78)], "L") * (P[:, 2] < .8), sm((P[:, 2] - .80) / .02))) * sm((P[:, 2] - .258) / .030)); pb = C.tree(pt); C.bind(C.thick(pt, .0014), arm, m); obs.append(pt)
+            calm=lambda P: np.maximum.reduce([.15 + 0 * P[:, 0], np.exp(-((P[:, 2] - .30) / .05) ** 2), .8 * np.exp(-((P[:, 2] - .50) / .05) ** 2), .6 * np.exp(-((P[:, 2] - .80) / .04) ** 2) * (abs(P[:, 0]) < .08)]) * (1 - .92 * np.maximum(C.boxes(P, [(.58, 1.90, .57, .78)], "L") * (P[:, 2] < .8), sm((P[:, 2] - .80) / .02))) * sm((P[:, 2] - .276) / .050)); pb = C.tree(pt); C.bind(C.thick(pt, .0014), arm, m); obs.append(pt)
     L = lambda pts, s, n=40, o=.0008: C.path(pb, pts, n, o, "L", s); P2 = lambda q, **k: C.patch(mt=cargo, bvh=pb, Q=q, kind="L", **k)
     add(pt, C.tubes("A_sideseam", [L([(1.62, .88), (1.62, .6), (1.62, .24)], s, 80) for s in S2], .0010, thread), C.dashes("A_st_side", [L([(1.56, .88), (1.56, .6), (1.56, .24)], s, 80) for s in S2], .00045, thread), C.tubes("A_fly", [C.path(pb, [(.0, 1.0), (.0, .90)], 20, .0008), C.path(pb, [(.16, 1.0), (.15, .93), (.02, .895)], 24, .0008)], .0009, thread))
     tm = C.garment("tmp", body.build(TORSO=PT, LEG=PL), cargo, dict(T=(0, 3), C=(0, 0), L=(0, 15)), 2); pb = C.tree(tm); bpy.data.objects.remove(tm)   # ポケット・革袋は、しわの無い面に沿わせて縁をまっすぐに
-    for s in S2:
+    for s in S2:                                                 # すその折り返し: つながった1本の帯。ズボンの切れ目と靴の履き口をおおう
+        hm = C.band(f"A_hem{s}", [(.230, -.005), (.2264, -.0005), (.2268, .0016), (.231, .0030), (.250, .0036), (.266, .0032), (.2712, .0022), (.2722, .0002), (.268, -.005)], (.0665, .0985, .0765), cargo, "z", (.0955, 0), s, 48, .0040, 2); hb = C.tree(hm)
+        add(pt, hm, C.dashes(f"A_st_hemp{s}", [[np.array(hb.ray_cast(Vector((s * .0955 + .3 * math.sin(t), -.3 * math.cos(t), .2650)), Vector((-math.sin(t), math.cos(t), 0)), .3)[0]) for t in np.linspace(-math.pi, math.pi, 90)]], .00045, thread))
         add(pt, P2(C.quad((.64, .735), (1.84, .735), (1.82, .572), (.66, .572), 10, 8), name=f"A_cargo{s}", s=s, off=.0015, t=.0016, puff=.011), P2(C.quad((1.08, .725), (1.38, .725), (1.38, .578), (1.08, .578), 4, 8), name=f"A_pleat{s}", s=s, off=.0125, t=.0014, puff=.003), P2(C.quad((.60, .778), (1.88, .778), (1.87, .716), (.61, .716), 10, 4), name=f"A_cflap{s}", s=s, off=.0135, t=.0020, puff=.003),
             C.dashes(f"A_st_cargo{s}", [L([(.665, .771), (.672, .7235), (1.24, .7225), (1.808, .7235), (1.815, .771)], s, 60, .0166)], .00045, thread), C.patch(f"A_bflap{s}", pb, C.quad((s * 2.20, .945), (s * 2.90, .945), (s * 2.88, .895), (s * 2.22, .895), 8, 4), cargo, .002, .002, .004))
 
@@ -114,15 +150,20 @@ def build(arm, m):
 
     # ---- 安全靴
     cage = body.build(LEG=BL, FOOT=BF, floor=.024, toe_tip=(.1005, -.200, .049))
-    bo = C.garment("A_boots", cage, boot, dict(L=(12, 16), F=(0, 6)), 3, lambda P, N: C.folds(P, N, [((s * a, -.05, h), (s * b, -.03, h + .012), .008, .003) for s in S2 for a, b, h in ((.055, .13, .135), (.06, .135, .165), (.05, .13, .112))], 9., .0012)); bb = C.tree(bo); C.bind(C.thick(bo, .0022), arm, m); obs.append(bo)
+    bo = C.garment("A_boots", cage, boot, dict(L=(12, 16), F=(0, 6)), 3, boot_shape); bb = C.tree(bo); C.bind(C.thick(bo, .0022), arm, m); obs.append(bo)
     def ray(x, z, y, s, o):                                      # 甲: 前ななめ上から当てる
         d = Vector((0, .75, -.66)); p, n, _, _ = bb.ray_cast(Vector((s * x, y, z)) - d * .3, d, .6); p, n = (p, n) if p else bb.find_nearest(Vector((s * x, y, z)))[:2]; return np.array(p) + np.array(n if n.y < .2 else -n) * o
     for s in S2:
         ey = [(.118 + .0 * i, y, z) for i, (y, z) in enumerate(((-.128, .09), (-.110, .104), (-.090, .118), (-.070, .135), (-.052, .158), (-.042, .185), (-.038, .212), (-.036, .240), (-.036, .268)))]
-        R = lambda x, i, o=.004: ray(.0955 + x, ey[i][2], ey[i][1], s, o); w = .0145
-        add(bo, C.tubes(f"A_lace{s}", [[R(-w, i, .005), R(-w * .3, i, .0085), R(w * .3, i, .0085), R(w, i, .005)] for i in range(9)] + [[R(k * w, i, .0055), R(k * w * .4, i, .0105), R(-k * w * .4, i + 1, .0105), R(-k * w, i + 1, .0055)] for i in range(8) for k in S2], .0019, lace, 6))
-        for i in range(9): [add(bo, C.knob(f"A_eye{s}{k}{i}", R(k * w, i, .0035), (0, -.8, .6) if i < 5 else (0, -1, 0), .0036, .0018, dark)) for k in S2]
-        add(bo, C.sole(f"A_sole{s}", s, C.outline(bo, s, .060, .0030), (0, .028), rub, .0010, rim=.0012, heel=.008, spring=.007), C.tubes(f"A_bootcollar{s}", [[C.wrap(bb, t, .288, .001, "L", s) for t in np.linspace(-math.pi, math.pi, 41)[:-1]]], .0065, boot, 10, closed=True), C.tubes(f"A_heelseam{s}", [[C.wrap(bb, t, .150 - .035 * (1 + math.cos(t)), .0002, "L", s) for t in np.linspace(1.3, 2 * math.pi - 1.3, 30)]], .0010, thread), C.dashes(f"A_st_toe{s}", [[ray(.0995 + .050 * math.sin(a), .10, -.118 - .012 * math.cos(a), s, .0014) for a in np.linspace(-1.45, 1.45, 30)]], .0007, thread, .005, .0035))
+        R = lambda x, i, o: ray(.0965 + x, np.interp(i, range(9), [e[2] for e in ey]), np.interp(i, range(9), [e[1] for e in ey]), s, o); w = .0145; Z = np.linspace(-1, 1, 7)[:, None]
+        def arch(a, c, b): n = np.array(bb.find_nearest(Vector(c))[1]); q = (a + b) / 2; c = q + n * .001 if (q - c) @ n > 0 else c; return c + (b - a) / 2 * Z + ((a + b) / 2 - c) * Z ** 2                 # 両はしと真ん中の3点だけ面に付ける(べろの溝に沿って波打たせない)
+        add(bo, C.tubes(f"A_lace{s}", [arch(R(-w, i, .0040), R(0, i, .0066), R(w, i, .0040)) for i in range(9)] + [arch(R(-k * w, i, .0042), R(0, i + .5, .0070 + (k > 0) * .0030), R(k * w, i + 1, .0042)) for i in range(8) for k in S2], .0018, lace, 6))
+        for i in range(9): [add(bo, C.knob(f"A_eye{s}{k}{i}", R(k * w, i, .0024), (0, -.8, .6) if i < 5 else (0, -1, 0), .0036, .0018, dark)) for k in S2]
+        th = lambda y: math.atan2(.055, .005 - y); hz = np.linspace(.040, .1105, 14); e = [(th(ctr(z) + .004), z) for z in hz]; e += [(t, .1105) for t in np.linspace(e[-1][0], 2 * math.pi - e[-1][0], 40)[1:-1]] + [(2 * math.pi - t, z) for t, z in e[::-1]]
+        def hit(o, d): p, n, _, _ = bb.ray_cast(Vector(o), Vector(d), .2); p, n = (p, n) if p else bb.find_nearest(Vector(o) + Vector(d) * .09)[:2]; return np.array(p) + np.array(n if n.dot(Vector(d)) < 0 else -n) * .0024
+        side = lambda k, y, z: hit((s * (.0965 + k * .09), y, z), (-s * k, 0, 0)); down = lambda u, y: hit((s * (.0965 + u), y, .2), (0, 0, -1))
+        add(bo, *boot_sole(f"A_sole{s}", bo, s, rub, lth), C.tubes(f"A_bootcollar{s}", [[C.wrap(bb, t, .288, .001, "L", s) for t in np.linspace(-math.pi, math.pi, 41)[:-1]]], .0045, lace, 10, closed=True),
+            C.dashes(f"A_st_heel{s}", [[C.wrap(bb, t, z, .0024, "L", s) for t, z in e]], .0006, thread, .005, .0035), C.dashes(f"A_st_toe{s}", [[side(-1, -.1245 - k, z) for z in np.linspace(.038, .070, 10)] + [down(u, cap(u) - k) for u in np.linspace(-.0515, .0575, 46)] + [side(1, -.1245 - k, z) for z in np.linspace(.070, .038, 10)] for k in (.0035, .0070)], .0006, thread, .005, .0035))
     sk = C.body_part("A_body", m, C.skin_mat(), lambda P: (abs(P[:, 0]) > .470) | ((P[:, 2] > 1.455) | (P[:, 2] > 1.415) & (P[:, 1] < 0)) & (abs(P[:, 0]) < .115)); from rig import skin; C.arm_detail(sk, m); skin(sk, arm, m); obs.append(sk)
     nl = C.nails(sk, m, C.mat("A_nail", (184, 134, 114), .36, .004, .00002, .03, spec=.5)); skin(nl, arm, m); obs.append(nl)
     return obs
