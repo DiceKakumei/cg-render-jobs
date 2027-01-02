@@ -73,11 +73,15 @@ def shatter(seeds, solids, sheets, reach, cut='rubble'):
     """solids=[(組の名前, 立体)]、sheets=[(組の名前, 材質, V(N,4,3), UV(N,4,2))] -> {(区画, 組): [(多角形, 材質)...]}"""
     H = cells(seeds, reach); out = {}
     def near(lo, hi): return np.flatnonzero((np.linalg.norm(np.clip(seeds, lo, hi) - seeds, axis=1) < reach))
+    HN = [(np.array([n for n, _ in h]).reshape(-1, 3), np.array([d for _, d in h])) for h in H]
+    def cross(V, i):
+        s = V @ HN[i][0].T - HN[i][1]; return None if (s >= -1e-7).all(0).any() else [H[i][k] for k in np.flatnonzero((s > 1e-7).any(0))]
     for g, S in solids:
         V = np.concatenate([f[:, :3] for f, _ in S])
         for i in near(V.min(0), V.max(0)):
-            q = S
-            for n, d in H[i]:
+            q = S; L = cross(V, i)                                                                   # この立体を切る面だけ。外なら None
+            if L is None: continue
+            for n, d in L:
                 q = clip_solid(q, n, d, cut)
                 if q is None: break
             if q: out.setdefault((int(i), g), []).extend(q)
@@ -86,8 +90,9 @@ def shatter(seeds, solids, sheets, reach, cut='rubble'):
             P = np.column_stack([v, uv]); own = {int(np.argmin(np.linalg.norm(seeds - x, axis=1))) for x in v}
             if len(own) == 1: out.setdefault((own.pop(), g), []).append((P, m)); continue       # 区画は凸なので、全部の角が同じ区画なら切らなくてよい
             for i in near(v.min(0), v.max(0)):
-                q = P
-                for n, d in H[i]:
+                q = P; L = cross(P[:, :3], i)
+                if L is None: continue
+                for n, d in L:
                     q = clip(q, n, d)
                     if q is None: break
                 if q is not None: out.setdefault((int(i), g), []).append((q, m))

@@ -2,7 +2,7 @@
 向き: +X=画面右(Bの側)、-X=画面左(Aの側。広い通りが延び、突き当たりに塔)、-Y=手前、+Y=奥。交差点の中心=原点=Bの立ち位置。
 build(near=True) で全部作り、pose(t) で「作品の時刻 t 秒」の形と明かりにする(どのコマからでも描ける)。個別: pose_bldg / pose_tower / pose_road / pose_rig / pose_glass / pose_dark / power。
 明かりの区画はオブジェクトの pw(0〜1)。set_pw(区画, 値) で手動でも変えられる。"""
-import bpy, math, os, random, sys, tarfile, types
+import bpy, math, os, random, sys, tarfile, time, types
 import numpy as np
 from mathutils import Matrix, Vector
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.join(HERE, 'kit')]
@@ -18,13 +18,13 @@ BRIDGE = 29.                                                                  # 
 PW = {}                                                                       # 区画 -> [オブジェクト]
 LAMPS = []                                                                    # (オブジェクト, 点光源, x, 側)
 S = types.SimpleNamespace(side=[], hmaps=[], Dshop=[], ft=None, fires=[])
-TAU = math.tau
+TAU, T0 = math.tau, time.time()
 
 
 def log(*a):
     try: import resource; g = '%.1fGB' % (resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1048576)
     except ImportError: g = ''
-    print('CITY', *a, g, flush=True)
+    print('CITY', *a, g, '%d秒' % (time.time() - T0), flush=True)
 
 
 # ================================================================ 材質
@@ -43,8 +43,8 @@ def wet(name, file, col, scale, tiles=None, puddle=.5):
 
 def rubble():
     if 'rubble' in rl.MATS: return rl.MATS['rubble']
-    m, nt, out = bk.new_material('rw_rubble'); nb = bk.NB(nt); M = nb.m; P = nb.node('ShaderNodeTexCoord').outputs['Object']; b = bk.principled(nt, Roughness=.92); a, f = nb.noise(P, 1.1, 6., .65), nb.noise(P, 14., 6., .7); v = nb.node('ShaderNodeTexVoronoi'); v.inputs['Scale'].default_value = 26.; nt.links.new(P, v.inputs['Vector'])
-    k = M('ADD', .52, M('ADD', M('MULTIPLY', a, .55), M('MULTIPLY', v.outputs['Distance'], .55))); nt.links.new(nb.vscale(nb.rgb((.20, .188, .170)), k), b.inputs['Base Color']); rl.bump(nt, b, M('ADD', M('MULTIPLY', a, 3.), M('ADD', f, M('MULTIPLY', v.outputs['Distance'], .8))), .05, 1.); nt.links.new(b.outputs[0], out.inputs[0]); rl.MATS['rubble'] = m; return m
+    m, nt, out = bk.new_material('rw_rubble'); nb = bk.NB(nt); M = nb.m; P = nb.node('ShaderNodeTexCoord').outputs['Object']; b = bk.principled(nt, Roughness=.92); a, f = nb.noise(P, 1.1, 6., .65), nb.noise(P, 14., 7., .78); v = nb.node('ShaderNodeTexVoronoi'); v.inputs['Scale'].default_value = 26.; nt.links.new(P, v.inputs['Vector'])
+    k = M('ADD', .52, M('ADD', M('MULTIPLY', a, .55), M('MULTIPLY', v.outputs['Distance'], .55))); nt.links.new(nb.vscale(nb.rgb((.20, .188, .170)), k), b.inputs['Base Color']); rl.bump(nt, b, M('ADD', M('MULTIPLY', a, 3.), M('ADD', M('MULTIPLY', f, 1.6), M('MULTIPLY', v.outputs['Distance'], .15))), .05, 1.); nt.links.new(b.outputs[0], out.inputs[0]); rl.MATS['rubble'] = m; return m
 
 
 def steel(name, col, rough=.45, metal=.6, heat=True):
@@ -332,7 +332,7 @@ def roads():
     flush('road', 'ROAD')
     # 割れる交差点: 1枚に見える区画の集まり
     g = np.random.default_rng(5); sd = np.array([(x + g.uniform(-.75, .75), y + g.uniform(-.75, .75), -.2 + g.uniform(-.05, .05)) for x in np.arange(-X - 1.1, X + 2, 2.1) for y in np.arange(-Y - 1.1, Y + 2, 2.1)]); O = fr.shatter(sd, [('r', fr.box((-X, -Y, -.42), (X, Y, 0), 'rubble', 'asp'))], [], 9.)
-    S.road = []
+    S.road = []; S.road_sd = np.array([sd[i] for i, _ in sorted(O)])
     for (i, _), Fc in sorted(O.items()): o = mesh_piece('ROADP_%d' % i, Fc, {'asp': asp, 'rubble': rubble()}, 'road'); c = fr.piece_pts(Fc).mean(0); S.road.append((o, c, g.uniform(-1, 1, 5)))
     log('路面', len(S.road))
 
@@ -485,10 +485,16 @@ def mound(X0, cell, Hm, name):
     """がれきの下を埋める土と小石の山。破片の高さの地図をならして少し下げた形"""
     h = Hm.copy(); g = np.random.default_rng(len(name) + int(Hm.sum())); K = lambda a: (a + np.roll(a, 1, 0) + np.roll(a, -1, 0) + np.roll(a, 1, 1) + np.roll(a, -1, 1)) / 5
     for _ in range(9): h = K(h)
-    n = g.normal(0, 1, h.shape); f = K(n) * .16 + K(K(K(K(n)))) * .35; h = np.where(h > .10, h * .52 - .15 + f * np.minimum(1., h), -.5); I = np.argwhere(h > -.4); lo, hi = I.min(0) - 1, I.max(0) + 2; q = h[lo[0]:hi[0], lo[1]:hi[1]]
+    n = g.normal(0, 1, h.shape); f = K(n) * .16 + K(K(K(K(n)))) * .35; h = np.where(h > .10, h * .52 - .15 + f * np.minimum(1., h), -.5); S_ = lambda a: np.min([np.roll(a, k, x) for k in (1, -1) for x in (0, 1)], 0); h = h.copy(); core = h > -.4; x, y = np.meshgrid(*[X0 + (np.arange(k) + .5) * cell for k in h.shape], indexing='ij')
+    for a, b, z, u, v in SIGHT:                                                  # 低いカメラが山に埋まらないよう、写す向きを先に崩しておく
+        d = math.hypot(u - a, v - b); k = np.clip(((x - a) * (u - a) + (y - b) * (v - b)) / d ** 2, 0, 1); r = np.hypot(x - a - k * (u - a), y - b - k * (v - b)); h = np.where(core, np.minimum(h, z - .55 + .85 * np.maximum(0, r - .9 - .45 * k * d)), h)
+    for _ in range(24): h = np.where(core, np.minimum(h, S_(h) + .85 * cell), h)                         # 崩れて止まる角度(約40度)まで削り、角をならす
+    for _ in range(3): h = np.where(core, K(h), h)
+    I = np.argwhere(core); lo, hi = I.min(0) - 1, I.max(0) + 2; q = h[lo[0]:hi[0], lo[1]:hi[1]]
     for ax in (0, 1): q = np.moveaxis(q, ax, 0); w = np.empty((2 * len(q) - 1, q.shape[1])); w[::2] = q; w[1::2] = (q[1:] + q[:-1]) / 2; q = np.moveaxis(w, 0, ax)      # 目を半分にして、石まじりの土の凸凹を足す
-    n = g.normal(0, 1, q.shape); q = q + np.where(q > -.2, K(n) * .055 + np.maximum(K(g.normal(0, 1, q.shape)) - .5, 0) * .16, 0.); a, b = q.shape; X, Y = np.meshgrid(X0 + (lo[0] + .5 + np.arange(a) / 2) * cell, X0 + (lo[1] + .5 + np.arange(b) / 2) * cell, indexing='ij'); J = np.arange(a * b).reshape(a, b); Q = np.stack([J[:-1, :-1], J[1:, :-1], J[1:, 1:], J[:-1, 1:]], -1)[(q[:-1, :-1] > -.4) | (q[1:, 1:] > -.4)]
-    me = bpy.data.meshes.new(name); me.from_pydata(np.stack([X, Y, q], -1).reshape(-1, 3).tolist(), [], Q.tolist()); me.materials.append(rubble()); S.hmaps.append((X0, cell, h)); return tag_link(bpy.data.objects.new(name, me), 'chip')
+    a, b = q.shape; X, Y = np.meshgrid(X0 + (lo[0] + .5 + np.arange(a) / 2) * cell, X0 + (lo[1] + .5 + np.arange(b) / 2) * cell, indexing='ij'); J = np.arange(a * b).reshape(a, b); M_ = np.max([q[:-1, :-1], q[1:, :-1], q[1:, 1:], q[:-1, 1:]], 0) > -.4; Q = np.stack([J[:-1, :-1], J[1:, :-1], J[1:, 1:], J[:-1, 1:]], -1)[M_]
+    V = np.stack([X, Y, q], -1); N = np.stack([-np.gradient(q, cell / 2, axis=0), -np.gradient(q, cell / 2, axis=1), np.ones(q.shape)], -1); N /= np.linalg.norm(N, axis=-1)[..., None]; e = db.noise3(V, .95) * .17 + db.noise3(V, .37) * .085 + np.abs(db.noise3(V, .17)) * .06 - .03; V = V + N * np.where(q > -.3, e, 0.)[..., None]      # 面に垂直な向きの立体のむら(高さだけのむらは縦の筋に見える)
+    me = bpy.data.meshes.new(name); me.from_pydata(V.reshape(-1, 3).tolist(), [], Q.tolist()); me.materials.append(rubble()); me.shade_smooth(); S.hmaps.append((X0, cell, h)); return tag_link(bpy.data.objects.new(name, me), 'chip')
 
 
 def ground(x, y): return max(.02, *(float(h[int((x - X0) / c), int((y - X0) / c)]) for X0, c, h in S.hmaps if 0 <= x - X0 < c * len(h) and 0 <= y - X0 < c * len(h)), .02)
@@ -497,7 +503,7 @@ def ground(x, y): return max(.02, *(float(h[int((x - X0) / c), int((y - X0) / c)
 def rebar(F_, g):
     """コンクリートの切り口から、鉄筋を出す(壊れる前は隣の区画のコンクリートの中)"""
     for P, m in [q for q in F_ if q[1] == 'rubble']:
-        V = P[:, :3]; c = V.mean(0); n = sum(np.cross(a - c, b - c) for a, b in zip(V, np.roll(V, -1, 0))); A = np.linalg.norm(n) / 2
+        V = P[:, :3]; c = V.mean(0); n = np.cross(V - c, np.roll(V, -1, 0) - c).sum(0); A = np.linalg.norm(n) / 2
         if A < .03: continue
         n /= 2 * A
         for _ in range(min(5, 2 + int(A * 6))):
@@ -538,28 +544,38 @@ def rough_edges(FS, g):
             V = P[:, :3]; c = V.mean(0); W = np.roll(V, -1, 0); n = np.cross(V - c, W - c).sum(0); k = math.sqrt(n @ n)
             if k < .08: continue
             L = np.sqrt(((W - V) ** 2).sum(1)); j = np.repeat(np.arange(len(V)), (L / .7 + g.random(len(V)) * .7).astype(int)); e = V[j] + (W - V)[j] * g.random((len(j), 1)); r = .018 + .075 * g.random((len(j), 1)) ** 3; d = c - e; A.append(e + d / (np.linalg.norm(d, axis=1)[:, None] + 1e-9) * r * .7 + n / k * r * .2); R.append(r[:, 0]); I += [i] * len(j)
-    A, R = np.concatenate(A), np.concatenate(R); V, Q = db.merge([db.stone(g, 1, .10)], np.zeros(len(A), int), db.turn(g.normal(size=(len(A), 4))), R * 2.2, A); P = np.zeros((len(Q), 4, 5)); P[:, :, :3] = V[Q]
-    for q, i in zip(P, np.repeat(I, 6)): FS[i].append((q, 'rubble'))
+    A, R = np.concatenate(A), np.concatenate(R); V, Q = db.merge(T := [db.chunk(g, 3) for _ in range(12)], kk := g.integers(12, size=len(A)), db.turn(g.normal(size=(len(A), 4))), R * 2.2, A); P = np.zeros((len(Q), 3, 5)); P[:, :, :3] = V[Q]
+    for q, i in zip(P, np.repeat(np.array(I)[o := np.argsort(kk, kind='stable')], np.array([len(q) for _, q in T])[kk[o]])): FS[i].append((q, 'rubble'))
     log('割れ口のふちのこぶ', len(A))
 
 
 def dusty(m):
-    """崩れたあと(S.dust)、上を向いた面に粉と砂が積もる"""
+    """崩れたあと(S.dust)の汚れ: 割れ目、表面のはがれ、しみ、上を向いた面に積もる粉と砂利"""
     if m.get('dusty'): return
-    nt = m.node_tree; nb = bk.NB(nt); M = nb.m; out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL'); g = nb.node('ShaderNodeNewGeometry'); P = g.outputs['Position']; _, _, z = nb.sep(g.outputs['Normal']); B = nb.node('ShaderNodeGroup'); B.node_tree = bpy.data.node_groups['AB_DUST']
-    a = M('ADD', M('MULTIPLY', nb.noise(P, .9, 6., .65), .7), M('MULTIPLY', nb.noise(P, 11., 5., .7), .3)); k = M('MULTIPLY', B.outputs[0], M('ADD', M('ADD', .22, M('MULTIPLY', a, .30)), M('MULTIPLY', nb.sstep(z, .10, .80), M('ADD', .20, M('MULTIPLY', nb.sstep(a, .38, .60), .32))))); d = nb.node('ShaderNodeBsdfDiffuse'); nt.links.new(nb.vscale(nb.rgb((.165, .153, .135)), M('ADD', .55, M('MULTIPLY', nb.noise(P, 38., 4., .75), .8))), d.inputs[0]); rl.bump(nt, d, nb.noise(P, 60., 3., .8), .006, .6)
+    nt = m.node_tree; nb = bk.NB(nt); M = nb.m; out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL'); g = nb.node('ShaderNodeNewGeometry'); P = g.outputs['Position']; _, _, z = nb.sep(g.outputs['Normal']); B = nb.node('ShaderNodeGroup'); B.node_tree = bpy.data.node_groups['AB_DUST']; O = nb.node('ShaderNodeTexCoord').outputs['Object']
+    w = nb.vop('ADD', O, nb.vscale(nb.vec(nb.noise(O, 1.7, 5., .7), nb.noise(nb.vop('ADD', O, nb.vec(9., 4., 2.)), 1.7, 5., .7), nb.noise(O, 2.3, 4.)), .55)); cr = None
+    for s, e in ((.75, .010), (2.1, .009)):                                    # 割れ目(太いのと細いの。細い方は所々だけ)
+        v = nb.node('ShaderNodeTexVoronoi', feature='DISTANCE_TO_EDGE'); v.inputs['Scale'].default_value = s; nt.links.new(w, v.inputs['Vector']); q = nb.sstep(v.outputs['Distance'], e, e * .25); cr = q if cr is None else M('MAXIMUM', cr, M('MULTIPLY', q, nb.sstep(nb.noise(O, .6, 3.), .50, .58)))
+    sp = nb.sstep(nb.noise(O, 1.5, 7., .72), .57, .60); a = M('ADD', M('MULTIPLY', nb.noise(P, .9, 6., .65), .7), M('MULTIPLY', nb.noise(P, 11., 5., .7), .3)); up = nb.sstep(z, .10, .80)      # はがれて中の砂利が出た所 / 粉のむら
+    gr = nb.node('ShaderNodeTexVoronoi'); gr.inputs['Scale'].default_value = 75.; nt.links.new(P, gr.inputs['Vector']); cs = nb.node('ShaderNodeSeparateColor'); nt.links.new(gr.outputs['Color'], cs.inputs[0]); grain = M('MULTIPLY', M('MULTIPLY', M('LESS_THAN', gr.outputs['Distance'], M('MULTIPLY', cs.outputs[0], .42)), nb.sstep(a, .36, .58)), up)      # 粉にまじる 2〜8mm の粒
+    k = M('MINIMUM', M('MULTIPLY', B.outputs[0], M('ADD', M('ADD', .30, M('MULTIPLY', a, .30)), M('ADD', M('MULTIPLY', up, .28), M('ADD', M('MULTIPLY', cr, .6), M('MULTIPLY', sp, .25))))), .96)
+    tone = M('MULTIPLY', M('ADD', .30, M('MULTIPLY', nb.sstep(nb.noise(P, .55, 6., .7), .34, .66), .85)), M('ADD', .65, M('MULTIPLY', nb.noise(P, 38., 4., .75), .7))); tone = M('MULTIPLY', M('MULTIPLY', tone, M('SUBTRACT', 1., M('MULTIPLY', sp, .35))), M('SUBTRACT', 1., M('MULTIPLY', cr, .88))); tone = M('ADD', tone, M('MULTIPLY', grain, M('SUBTRACT', M('MULTIPLY', cs.outputs[1], .9), .30)))
+    d = nb.node('ShaderNodeBsdfDiffuse'); nt.links.new(nb.vscale(nb.rgb((.118, .114, .106)), M('MAXIMUM', tone, .03)), d.inputs[0]); rl.bump(nt, d, M('ADD', M('ADD', M('MULTIPLY', nb.noise(P, 60., 3., .8), .25), M('MULTIPLY', grain, .35)), M('SUBTRACT', M('MULTIPLY', M('SUBTRACT', 1., sp), .8), M('MULTIPLY', cr, 1.2))), .014, .8)
     mx = nb.node('ShaderNodeMixShader'); nt.links.new(k, mx.inputs[0]); nt.links.new(out.inputs[0].links[0].from_socket, mx.inputs[1]); nt.links.new(d.outputs[0], mx.inputs[2]); nt.links.new(mx.outputs[0], out.inputs[0]); m['dusty'] = 1
 
 
 def pebble():
-    """小石の材質。1粒ずつ、コンクリート・れんが・白いタイル・アスファルトの色になる"""
-    m, nt, out = bk.new_material('rw_pebble'); nb = bk.NB(nt); M = nb.m; g = nb.node('ShaderNodeNewGeometry'); r, P = g.outputs['Random Per Island'], g.outputs['Position']; b = bk.principled(nt, Roughness=.93); c = nb.rgb((.24, .225, .205))
-    for lo, col in ((.45, (.17, .165, .155)), (.72, (.31, .295, .27)), (.84, (.20, .085, .055)), (.90, (.42, .41, .38)), (.95, (.055, .055, .058))): c = nb.vmix(c, nb.rgb(col), M('GREATER_THAN', r, lo))
-    nt.links.new(nb.vscale(c, M('ADD', .60, M('MULTIPLY', nb.noise(P, 21., 5., .7), .75))), b.inputs['Base Color']); rl.bump(nt, b, nb.noise(P, 55., 5., .75), .006, .8); nt.links.new(b.outputs[0], out.inputs[0]); dusty(m); return m
+    """小石の材質。1粒ずつ明るさの違うコンクリートの灰色と、少しのアスファルト"""
+    m, nt, out = bk.new_material('rw_pebble'); nb = bk.NB(nt); M = nb.m; g = nb.node('ShaderNodeNewGeometry'); r, P = g.outputs['Random Per Island'], g.outputs['Position']; b = bk.principled(nt, Roughness=.93); c = nb.rgb((.155, .151, .143))
+    for lo, col in ((.40, (.105, .103, .099)), (.70, (.215, .210, .198)), (.93, (.045, .045, .047))): c = nb.vmix(c, nb.rgb(col), M('GREATER_THAN', r, lo))
+    nt.links.new(nb.vscale(c, M('ADD', .60, M('MULTIPLY', nb.noise(P, 21., 5., .7), .75))), b.inputs['Base Color']); rl.bump(nt, b, nb.noise(P, 55., 5., .75), .006, .8); nt.links.new(b.outputs[0], out.inputs[0]); return m
 
 
 STAND = ((-9., 0.), (-6.2, 0.), (-5.4, 1.2), (-6.2, .4))                       # 最後に A・B が立つ所
 LOWCAM = ((-11.3, -1.5), (-7.6, -7.2), (-11.6, -2.6), (-5.4, -3.6), (-7.2, -7.), (-6.6, -5.), (-10.4, -5.8), (-3.4, -7.5), (-9.3, -2.2), (-1.5, -4.5))      # 崩れたあとの低いカメラ
+
+
+SIGHT = ((-7.2, -7., 1.4, -8.3, 0.), (-6.6, -5., .7, -8.9, 0.), (-10.4, -5.8, 1.5, -7., .3), (-3.4, -7.5, 1.6, -7.6, 0.))      # そのうち山ぎわの物: カメラの x, y, 高さ と、見る先
 
 
 def cap(x, y):
@@ -590,32 +606,46 @@ def surface(F_):
 
 
 def gravel(at):
-    """細かいがれき: 頭大〜砂利、ガラス片・タイル・サッシ・鉄筋の切れ端。破片の足元・すき間・上に多く、外へ行くほど減る。落ちて止まったあとの時刻に出す -> [(物, 出る時刻)]"""
-    g = np.random.default_rng(41); C = np.array([d[3] for d in S.D]); w = np.array([max(d[0].dimensions) for d in S.D]); up = np.array([d[4] for d in S.D]); G = {}
-    H_ = np.array([(X0 + a * c, X0 + b * c, c, j == 0) for j, (X0, c, h) in enumerate(S.hmaps) for a, b in np.argwhere(h > .05)])
-    free = lambda x, y: (abs(y) < 12.8) | (abs(x) < 11.2) | ((x > DB[0] + .3) & (x < DB[1]) & (y > DB[2]) & (y < DB[3] + 1))
-    def spots(n, near=0.):
-        j = g.choice(len(C), n, p=w / w.sum()); a = g.uniform(0, TAU, n); r = w[j] * .5 * g.uniform(.15, 1.1, n) + np.where(g.random(n) < .30, np.minimum(g.exponential(4.5, n), 15.), g.exponential(.30, n)); x, y = C[j, 0] + r * np.cos(a), C[j, 1] + r * np.sin(a); k = g.random(n) < near; x, y = np.where(k, g.uniform(-15, 15, n), x), np.where(k, g.uniform(-9, 9, n), y)
-        m = np.flatnonzero((g.random(n) < .5) & ~k); i = H_[g.integers(len(H_), size=len(m))]; x[m], y[m] = i[:, 0] + g.random(len(m)) * i[:, 2], i[:, 1] + g.random(len(m)) * i[:, 2]; u = up[j] | k; u[m] = i[:, 3] > 0; return x, y, u      # 土の山の表面
-    def add(mat, T, n, lo, hi, sink, tilt=.35, near=0., shrink=True):
-        x, y, u = spots(n, near); s = db.sizes(g, n, lo, hi); c = cap(x, y); ok = free(x, y) & (shrink | (s < c)); s = np.where(s > c, c * g.uniform(.3, .95, n), s); x, y, u, s = x[ok], y[ok], u[ok], s[ok]; H = [at(*q) for q in zip(x.tolist(), y.tolist())]; z, N, o = np.array([h[0] for h in H]), np.array([h[1] for h in H]), np.array([h[2] for h in H]); ok = N[:, 2] > np.where((o == 2) | (o == 3), .22, .55); x, y, z, N, o, u, s = [q[ok] for q in (x, y, z, N, o, u, s)]
-        u = u | (o == 0) | (o == 2) | ((x > -9) & (y > -9)); t = np.where(u, np.where(o == 4, g.choice((153.7, 154.1, 154.5), len(x)), 155.2), np.where(o == 4, g.choice((139.7, 140.3), len(x)), 141.5)); k, R = g.integers(len(T), size=len(x)), db.lay(g, N, tilt); p = np.stack([x, y, z], -1) + N * (s * sink)[:, None]
-        for q in np.unique(t): i = t == q; G.setdefault((mat, float(q)), []).append(db.merge(T, k[i], R[i], s[i], p[i]))
+    """細かいがれき: 頭大から砂利まで切れ目のない大きさで、小さいほど多い。くぼみ・段差の足元・すき間に吹きだまり、外へ行くほど減る。ガラス片・タイル・サッシ・鉄筋の切れ端もまぜる。
+    落ちて止まったあとの時刻に出す -> [(物, 出る時刻)]。割れる路面に載った物は S.grit_road=(物, 路面の番号) で一緒に動かす"""
+    g = np.random.default_rng(41); c = .18; X, Y = np.meshgrid(np.arange(-38., 27., c), np.arange(-32., 30., c), indexing='ij'); H = [at(*q) for q in zip(X.ravel().tolist(), Y.ravel().tolist())]; Z, NZ, O = [np.array(v, float).reshape(X.shape) for v in zip(*((z, n[2], o) for z, n, o in H))]
+    free = (abs(Y) < 12.8) | (abs(X) < 11.2) | ((X > DB[0] + .3) & (X < DB[1]) & (Y > DB[2]) & (Y < DB[3] + 1)); road = (O == 4) & (abs(X) < S.patch[0]) & (abs(Y) < S.patch[1]); CP = cap(X, Y); up = (O == 0) | (O == 2) | ((O == 4) & ((X > -9) | (Y > -9.5))); T3 = np.stack([X, Y, Z], -1)
+    hol = np.clip(db.soft(Z, .55 / c) - Z, 0, .6); occ = (O < 4).astype(float); den = np.clip(db.soft(occ, .8 / c) + .5 * db.soft(occ, 4. / c) + .12 * ((X > -18) & (X < 15) & (abs(Y) < 9)), 0, 1.3); clump = np.clip(db.noise3(T3, 1.1) * .8 + db.noise3(T3, .45) * .5 + .35, 0, 1) ** 2      # hol=まわりより低い深さ
+    dr = np.where(free & (CP > 1) & ~road & (O != 2) & (O != 3), np.clip(hol * .62 - .03, 0, .32) * (1 + .5 * db.noise3(T3, .5)), 0.)                                          # 吹きだまりの厚み
+    base = np.where(free & (NZ > np.where((O == 2) | (O == 3), .22, .5)), den, 0.); pit = np.minimum(hol / .12, 2.5); near = 1 + 5 * np.exp(-np.hypot(X - 9, Y + 6) / 5) + 1.5 * (np.hypot(X + 7, Y) < 8) + 6 * np.exp(-np.hypot(X + 6, Y) / 3.5); G, S.grit_at = {}, []      # near=c82 の手前と、最後の場面のまわりは細かい粒まで見える
+
+    def add(mat, T, n, lo, hi, sink, tilt, w, drop=False):
+        W = (base * w).ravel(); k = g.choice(len(W), n, p=W / W.sum()); x, y = X.ravel()[k] + g.uniform(-.5, .5, n) * c, Y.ravel()[k] + g.uniform(-.5, .5, n) * c; s = db.sizes(g, n, lo, hi, 2.5); m = cap(x, y); ok = (s < m) | (not drop); s = np.where(s > m, m * g.uniform(.15, .95, n), s); x, y, s, k = x[ok], y[ok], s[ok], k[ok]
+        h = [at(*q) for q in zip(x.tolist(), y.tolist())]; z, N, o = np.array([q[0] for q in h]), np.array([q[1] for q in h]), np.array([q[2] for q in h]); z = z + dr.ravel()[k] * (abs(z - Z.ravel()[k]) < .2); ok = N[:, 2] > np.where((o == 2) | (o == 3), .22, .5); x, y, z, N, o, s = [q[ok] for q in (x, y, z, N, o, s)]
+        u = (o == 0) | (o == 2) | ((x > -9) & (y > -9)) | ((o == 4) & (x > -9)); on = (o == 4) & (abs(x) < S.patch[0]) & (abs(y) < S.patch[1]); t = np.where(on, 154.1, np.where(u, np.where(o == 4, g.choice((153.7, 154.5), len(x)), 155.2), np.where(o == 4, g.choice((139.7, 140.3), len(x)), 141.5))); r = np.full(len(x), -1)
+        if on.any(): r[on] = np.argmin(((np.stack([x, y, x * 0 - .1], -1)[on][:, None] - S.road_sd) ** 2).sum(-1), 1)
+        k, R, p = g.integers(len(T), size=len(x)), db.lay(g, N, tilt), np.stack([x, y, z], -1) + N * (s * sink)[:, None]; key = t * 1000 + r
+        for q in np.unique(key): i = key == q; G.setdefault((float(t[i][0]), int(r[i][0])), []).append((mat, *db.merge(T, k[i], R[i], s[i], p[i])))
         S.grit_at.append(np.stack([x, y, s, t], -1))
-    bx = lambda a, j=0.: (lambda V, Q: ((V * 3 ** .5 / 2 + np.tile(g.normal(0, j, (8, 2)), 1) @ np.eye(2, 3)) * a, Q))(*db.grid(1)); S.grit_at = []
-    add('pebble', [db.stone(g, 3, .045) for _ in range(16)], 4200, .10, .40, .20); add('pebble', [db.stone(g, 2, .06) for _ in range(16)], 9000, .04, .10, .22, near=.12); add('pebble', [db.stone(g, 1, .10) for _ in range(24)], 15000, .016, .04, .25, near=.30); add('pebble', [db.stone(g, 1, .10) for _ in range(12)], 15000, .007, .016, .3, near=.70)
-    add('shard', [bx((1., .7, .03), .16) for _ in range(8)], 1300, .025, .22, .05, .16, .15); add('tile', [bx((1., .6, .10), .05) for _ in range(5)], 900, .04, .11, .08, .2, .1); add('alu', [bx((1., .05, .04))], 170, .25, 1.3, .03, .12, shrink=False); add('rebar', [db.bent(g, 5, .022, .28) for _ in range(6)], 260, .22, 1.1, .03, .14, shrink=False)
-    sh, nt, out = bk.new_material('rw_gshard'); b = bk.principled(nt, Roughness=.04, Metallic=.3); b.inputs['Base Color'].default_value = (.42, .55, .55, 1); nt.links.new(b.outputs[0], out.inputs[0]); M = dict(pebble=pebble(), shard=sh, tile=F.mat('gtile', (.56, .55, .50), .35), alu=F.mat('alu', (.42, .43, .44), .38, .8), rebar=rl.MATS['st_rebar']); res = []
-    for (m, t), L in sorted(G.items()):
-        V = np.concatenate([v for v, _ in L]); o = np.cumsum([0] + [len(v) for v, _ in L]); Q = np.concatenate([q + k for (_, q), k in zip(L, o)]); n = len(Q); me = bpy.data.meshes.new('GRIT'); me.vertices.add(len(V)); me.vertices.foreach_set('co', V.astype(np.float32).ravel()); me.loops.add(n * 4); me.loops.foreach_set('vertex_index', Q.astype(np.int32).ravel()); me.polygons.add(n); me.polygons.foreach_set('loop_start', np.arange(0, n * 4, 4, dtype=np.int32)); me.materials.append(M[m]); me.update(calc_edges=True); res.append((tag_link(bpy.data.objects.new('GRIT', me), 'chip'), t))
-    A = np.concatenate(S.grit_at); f = np.min([np.hypot(A[:, 0] - a, A[:, 1] - b) for a, b in STAND], 0) < 1.3; assert A[f, 2].max() <= .05, '足元に大きい石'; assert A[:, 3].min() > 139 and (A[(abs(A[:, 1]) < 9) & (A[:, 0] > -9), 3] > 153.5).all(), '落ちる前に出る石'
-    log('細かいがれき', len(A), '4cm未満', round(float((A[:, 2] < .04).mean()), 2), '足元', int(f.sum()), '面', sum(len(o.data.polygons) for o, _ in res)); return res
+    bx = lambda a, j=0.: (lambda V, Q: ((V * 3 ** .5 / 2 + np.tile(g.normal(0, j, (8, 2)), 1) @ np.eye(2, 3)) * a, Q))(*db.grid(1)); big, fine = (.03 + pit ** 1.5) * (.08 + clump), (.14 + pit) * (.05 + 1.6 * clump) * near
+    add('pebble', [db.chunk(g, 6, 7) for _ in range(24)], 2600, .09, .40, .16, .45, big); add('pebble', [db.chunk(g, 3, 1) for _ in range(32)], 11000, .035, .10, .18, .5, (big + fine) / 2); add('pebble', [db.chunk(g, 2) for _ in range(32)], 32000, .013, .037, .2, .6, fine); add('pebble', [db.chunk(g, 1) for _ in range(10)] + [(g.normal(0, .36, (4, 3)), np.array([(0, 2, 1), (0, 1, 3), (1, 2, 3), (2, 0, 3)])) for _ in range(20)], 60000, .005, .014, .25, .6, fine * near)
+    add('shard', [bx((1., .7, .03), .16) for _ in range(8)], 1500, .02, .20, .05, .16, fine); add('tile', [bx((1., .6, .10), .05) for _ in range(5)], 900, .03, .10, .08, .2, fine); add('alu', [bx((1., .05, .04))], 170, .25, 1.3, .03, .12, big, True); add('rebar', [db.bent(g, 5, .022, .28) for _ in range(6)], 260, .22, 1.1, .03, .14, big, True)
+    sh, nt, out = bk.new_material('rw_gshard'); b = bk.principled(nt, Roughness=.04, Metallic=.3); b.inputs['Base Color'].default_value = (.42, .55, .55, 1); nt.links.new(b.outputs[0], out.inputs[0]); M = dict(pebble=pebble(), shard=sh, tile=F.mat('gtile', (.36, .355, .33), .5), alu=F.mat('alu', (.42, .43, .44), .38, .8), rebar=rl.MATS['st_rebar'], drift=rubble())
+    # 吹きだまりの面。下の面が平らな升だけを6cmに割り、厚みにむらを付けて、ふちをちぎる
+    C4 = [(slice(None, -1), slice(None, -1)), (slice(1, None), slice(None, -1)), (slice(1, None), slice(1, None)), (slice(None, -1), slice(1, None))]; q4 = lambda A: np.stack([A[i] for i in C4], -1); z4, d4 = q4(Z), q4(dr); ok = (np.ptp(z4, axis=-1) < .14) & (d4.max(-1) > .02) & (q4(CP).min(-1) > 1)
+    for u, t in ((True, 155.2), (False, 141.5)):
+        I = np.argwhere(ok & (up[:-1, :-1] == u)); V = []
+        for a in range(3):
+            for b in range(3):
+                for s, r in ((a, b), (a + 1, b), (a + 1, b + 1), (a, b + 1)): s, r = s / 3, r / 3; w = np.array([(1 - s) * (1 - r), s * (1 - r), s * r, (1 - s) * r]); V.append(np.column_stack([X[0, 0] + (I[:, 0] + s) * c, Y[0, 0] + (I[:, 1] + r) * c, z4[I[:, 0], I[:, 1]] @ w, d4[I[:, 0], I[:, 1]] @ w]))
+        V = np.stack(V, 1).reshape(-1, 4, 4); e = V[..., 3] * (1 + .5 * db.noise3(V[..., :3], .16)) + .03 * db.noise3(V[..., :3], .11) - .03; V[..., 2] += e; V = V[e.max(-1) > 0][..., :3]; G.setdefault((t, -1), []).append(('drift', V.reshape(-1, 3), np.arange(len(V) * 4).reshape(-1, 4)[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)))
+    res, S.grit_road = [], []
+    for (t, r), L in sorted(G.items()):
+        V = np.concatenate([v for _, v, _ in L]); n0 = np.cumsum([0] + [len(v) for _, v, _ in L]); Q = np.concatenate([q + k for (_, _, q), k in zip(L, n0)]); n = len(Q); K = sorted({m for m, _, _ in L}); me = bpy.data.meshes.new('GRIT'); me.vertices.add(len(V)); me.vertices.foreach_set('co', V.astype(np.float32).ravel()); me.loops.add(n * 3); me.loops.foreach_set('vertex_index', Q.astype(np.int32).ravel()); me.polygons.add(n); me.polygons.foreach_set('loop_start', np.arange(0, n * 3, 3, dtype=np.int32))
+        [me.materials.append(M[k]) for k in K]; me.polygons.foreach_set('material_index', np.repeat([K.index(m) for m, _, _ in L], [len(q) for _, _, q in L]).astype(np.int32)); me.update(calc_edges=True); me.shade_flat(); o = tag_link(bpy.data.objects.new('GRIT', me), 'chip'); res.append((o, t)); r >= 0 and S.grit_road.append((o, r))      # shade_flat が無いと、角の法線がならされて丸石に見える
+    A = np.concatenate(S.grit_at); f = np.min([np.hypot(A[:, 0] - a, A[:, 1] - b) for a, b in STAND], 0) < 1.3; assert A[f, 2].max() <= .05, '足元に大きい石'; assert A[:, 3].min() > 139 and (A[(A[:, 1] > -9) & (A[:, 0] > -9), 3] > 153.5).all(), '落ちる前に出る石'
+    log('細かいがれき', len(A), '4cm未満', round(float((A[:, 2] < .04).mean()), 2), '足元', int(f.sum()), '面', sum(len(o.data.polygons) for o, _ in res), '物', len(res)); return res
 
 
 def chips(g, at):
     """飛び散って落ちる小さながれき。14種類の形を使い回す"""
     P = []
-    for k in range(14): V, Q = db.stone(g, 3, .05); me = bpy.data.meshes.new('chip%d' % k); me.from_pydata(V.tolist(), [], Q.tolist()); me.materials.append(rubble()); P.append(me)
+    for k in range(14): V, Q = db.chunk(g, 6, 6); me = bpy.data.meshes.new('chip%d' % k); me.from_pydata(V.tolist(), [], Q.tolist()); me.materials.append(rubble()); P.append(me)
     S.crumb = [(tag_link(bpy.data.objects.new('CRUMB', P[i % 14]), 'chip'), *c) for i, c in enumerate(S.crumb)]; out = []
     for i in range(1100):
         u = i < 800; s = g.choice((-1, 1)); q = g.normal(size=4); q /= np.linalg.norm(q); k = .12 + g.random() ** 3.5 * .95; end = np.array([g.normal(0, 6.5), s * (5.2 + abs(g.normal(0, 7.5))), 0.]) if u else np.array([g.normal(-19, 9), -12.5 + abs(g.normal(0, 3.5)) if g.random() < .5 else g.normal(-20, 6), 0.])
@@ -792,8 +822,10 @@ def pose_tower(t):
 def pose_road(t):
     """c64: 受け止めた力で、交差点の路面が割れて浮く。割れたまま残る"""
     k = fr.ease(t, 219.4, 219.75)
+    R = []
     for o, c, r in S.road:
-        d = math.hypot(c[0] + 3, c[1]); a = k * math.exp(-(d / 7.) ** 2); calm = min(1., max(0., (math.hypot(c[0], c[1]) - 1.2) / 2.2)); ax = np.array([-(c[1] + r[0]), c[0] + 3 + r[1], .05]); M = fr.about(fr.qmat(fr.quat(ax, math.radians(a * calm * (9 + 9 * r[2])))), c, c + np.array([r[3] * .06, r[4] * .06, (.10 + .22 * r[2]) * calm - .05]) * a); o.matrix_world = Matrix(M)
+        d = math.hypot(c[0] + 3, c[1]); a = k * math.exp(-(d / 7.) ** 2); calm = min(1., max(0., (math.hypot(c[0], c[1]) - 1.2) / 2.2)); ax = np.array([-(c[1] + r[0]), c[0] + 3 + r[1], .05]); M = fr.about(fr.qmat(fr.quat(ax, math.radians(a * calm * (9 + 9 * r[2])))), c, c + np.array([r[3] * .06, r[4] * .06, (.10 + .22 * r[2]) * calm - .05]) * a); o.matrix_world = Matrix(M); R.append(M)
+    for o, i in S.grit_road: o.matrix_world = Matrix(R[i])                                               # 路面に載った小石は、割れて浮く路面と一緒に動く
 
 
 # ================================================================ 看板・クレーン・鉄骨

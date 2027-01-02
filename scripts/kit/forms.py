@@ -130,8 +130,9 @@ def relief(a, b, z0, z1, st):
 
 def bar(m, p, q, r=.12):
     """2点を結ぶ角材(鉄骨)"""
-    p, q = np.array(p, float), np.array(q, float); d = q - p; d /= np.linalg.norm(d) + 1e-9; a = np.cross(d, (0, 0, 1) if abs(d[2]) < .9 else (1, 0, 0)); a /= np.linalg.norm(a); b = np.cross(d, a); K = [a * r + b * r, -a * r + b * r, -a * r - b * r, a * r - b * r]
-    for x, y in zip(K, K[1:] + K[:1]): quad(m, [p + x, p + y, q + y, q + x])
+    p, q = [float(v) for v in p], [float(v) for v in q]; x, y, z = q[0] - p[0], q[1] - p[1], q[2] - p[2]; l = math.sqrt(x * x + y * y + z * z) + 1e-9; x, y, z = x / l, y / l, z / l
+    a = (y, -x, 0.) if abs(z) < .9 else (0., z, -y); l = math.sqrt(a[0] ** 2 + a[1] ** 2 + a[2] ** 2); a = (a[0] / l * r, a[1] / l * r, a[2] / l * r); b = (y * a[2] - z * a[1], z * a[0] - x * a[2], x * a[1] - y * a[0])
+    K = [(s * a[0] + t * b[0], s * a[1] + t * b[1], s * a[2] + t * b[2]) for s, t in ((1, 1), (-1, 1), (-1, -1), (1, -1))]; at = lambda o, k: (o[0] + k[0], o[1] + k[1], o[2] + k[2]); rl.quads(m, [[at(p, i), at(p, j), at(q, j), at(q, i)] for i, j in zip(K, K[1:] + K[:1])], [((0, 0), (1, 0), (1, 1), (0, 1))] * 4)
 
 
 def box(m, c, u, sx, sy, z0, z1):
