@@ -172,7 +172,7 @@ def outer(names, arm, poses, ratio=.15):
         for b, M in zip(arm.pose.bones, M0): b.matrix_basis = M
         bpy.context.view_layer.update()
     for nm in names:
-        a = bpy.data.objects[nm]; o = a.copy(); o.data = a.data.copy(); o.name = "col_" + nm; bpy.context.scene.collection.objects.link(o); P = C.co(o); n = len(P) // 2
+        a = bpy.data.objects[nm]; o = a.copy(); o.data = a.data.copy(); o.name = "col_" + nm; bpy.context.scene.collection.objects.link(o); P = C.co(o); o.data.shape_keys and (o.shape_key_clear(), C.setco(o, P)); n = len(P) // 2
         if nm.endswith(("jacket", "slacks")):                    # 厚みの付いた服: 前半と後半の点が内と外の殻。外だけ残す
             big = [np.linalg.norm(Q - P.mean(0), axis=1).mean() for Q in (P[:n], P[n:])]; off = range(n, 2 * n) if big[0] > big[1] else range(n); bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.verts[k] for k in off], context="VERTS"); bm.to_mesh(o.data); bm.free()
         if nm.endswith("gloves"):                                # 指の間に布がはさまるので、片手ずつ指ごと包む1つの塊にして、手の骨だけに付ける。休止の形(指を伸ばした手)で包むと、指を曲げたとき塊がゆがみ、親指が2〜3cmはみ出して布を突き抜ける

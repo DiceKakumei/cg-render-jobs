@@ -71,10 +71,10 @@ def build(who, lk, base="base", seed=3, rest=None):
         out = []; R, hc = .0122, .0106; ss = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1)); s = np.linspace(0, 32, 129); i = s.astype(int).clip(0, 31); t = np.linspace(0, 1, 13)[None, :, None]
         for X in (P, P[L] * (-1, 1, 1)):
             r0 = X[E]; e = [(r0[a] * (1 - s + i)[:, None] + r0[b] * (s - i)[:, None])[:, None] for a, b in ((i, i + 1), (-i % 64, -(i + 1) % 64))]; v = (e[0] * (1 - t) + e[1] * t).reshape(-1, 3); h = np.hypot(v[:, 0] - c[0], v[:, 2] - c[2])
-            b = c[1] + .0005 - np.sqrt(R ** 2 - np.minimum(h, hc) ** 2) + .006 * ss((.0080 - h) / .0012) - 4. * np.maximum(h - hc, 0); d = b - v[:, 1] - .0004; v[:, 1] += .0004 + (d + np.sqrt(d * d + .0003 ** 2)) / 2
+            b = c[1] + .0005 - np.sqrt(R ** 2 - np.minimum(h, hc) ** 2) + .006 * ss((.0080 - h) / .0012) - 1.3 * np.maximum(h - hc, 0); d = b - v[:, 1] - .0004; v[:, 1] += .0004 + (d + np.sqrt(d * d + .0010 ** 2)) / 2
             f = [(k * 13 + j, k * 13 + j + 1, k * 13 + j + 14, k * 13 + j + 13) for k in range(128) for j in range(12)]; out.append((v, f) if X is P else (v * (-1, 1, 1), [q[::-1] for q in f]))
         return M.join(out)
-    O["conj"] = mesh("conj", *conj(V[:n]), plain("conj", (.46, .24, .21), .40)); keyed(O["conj"], lambda k: conj(V[:n] + keys[k])[0])
+    O["conj"] = mesh("conj", *conj(V[:n]), plain("conj", (.50, .33, .29), .42)); keyed(O["conj"], lambda k: conj(V[:n] + keys[k])[0])
     mt = {"teeth": plain("teeth", (.76, .68, .57), .45, .5), "gum": plain("gum", (.42, .09, .08), .25), "tongue": plain("tongue", (.60, .21, .19), .35, .5, .5)}; seam = V[int(D["mouth_ring"][0])]; T0 = M.teeth(True)[0][0]; off = np.array((0, seam[1] + .0035 - T0[:, 1].min(), seam[2] - .0004 - T0[:, 2].min()))
     parts = [(f"{a}_{'du'[up]}", p, a, up) for up in (True, False) for a, p in zip(("teeth", "gum"), M.teeth(up))] + [("tongue", M.tongue(), "tongue", False)]
     for nm, (v, f), k, up in parts:
