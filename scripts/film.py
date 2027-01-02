@@ -82,7 +82,7 @@ class Char:
 
     def pose(s, u, t, clip, t0=0., at=(0, 0), yaw=0., mic=None, face=None, hd=0., path=None, tilt=(0, 0), ride=None, fist="", hold=None, still=True, level=None, raw=False, **_):
         """clip=picks.json のキー、t0=カットの頭で動きの何秒目か、at=そのときの立ち位置、path(u)=位置の上書き、hold=その秒で動きを止める、ride(t)=乗っている物の動き、hd=動き自体の向きのずれ"""
-        c = s.clips.get(clip) or s.clips.setdefault(clip, AM.load_kimodo(str(H.parent / PICK[clip]))); R = s.R; T_ = lambda v: max(0., min(t0 + v, hold or 1e9, c.dur)); f = c.at(T_(u)); p = A_(path(u)) if path else A_(at); u0 = 0.
+        c = s.clips.get(clip) or s.clips.setdefault(clip, AM.load_kimodo(str(H.parent / PICK[clip]))); R = s.R; T_ = lambda v: max(0., min(t0 + v, hold or 1e9, c.dur)); f = c.at(T_(u)); p = A_(path(u)) if path else A_(at); u0 = 0.; tilt = tilt(u) if callable(tilt) else tilt
         if path:      # 置き場所が動いている間は動きの側の移動を消し、止まっている間はそのまま使う(足が滑らない)
             u0 = u
             while u0 > min(0., u) + 1e-6 and abs(A_(path(u0 - 1 / 30))[:2] - p[:2]).max() < 1e-4: u0 = max(u0 - 1 / 30, min(0., u))
@@ -98,13 +98,18 @@ class Char:
         if raw: return sew.grab(s.arm)
         head_bl.express(s.O, **(face or {}))
         if s.who == "B":
-            i = min(max(0, round((u - s.u0) * 30)), len(s.P) - 1); bpy.context.scene.frame_set(1 + i); sew.blend(s.arm, {}, s.P[i], 1.); bpy.context.view_layer.update(); s.K.swing(s.arm, {})
+            i = min(max(0, round((u - s.u0) * 30)), len(s.P) - 1); bpy.context.scene.frame_set(1 + i); sew.blend(s.arm, {}, s.P[i], 1.); M = s.arm.matrix_world.copy(); M.translation -= M.to_3x3() @ s.arm.data.bones["hips"].matrix_local.to_3x3() @ s.off[i]; s.arm.matrix_world = M; bpy.context.view_layer.update(); s.K.swing(s.arm, {})
             bpy.context.view_layer.update()
 
     def coat(s, c, a, b, t, spec):
         """カットcの a〜b秒のコートを布で計算する。shortcut: 置き場所の移動(path・ride)で受ける風は入れていない。投げ飛ばされるカットで足りなければ風を足す"""
         if getattr(s, "key", None) == c and s.u0 <= a + .02 and b <= s.u1 + .02: return
-        P = [s.pose(a + (i - 24) / 30, t, raw=True, **spec) for i in range(25 + round((b - a) * 30))]; h = [p["hips"][0] for p in P]; v = max((h[i + 12] - h[i]).length for i in range(len(h) - 12)) / .4 * s.S
+        P = [s.pose(a + (i - 24) / 30, t, raw=True, **spec) for i in range(25 + round((b - a) * 30))]; h = [p["hips"][0] for p in P]; o = Vector(); s.off = []      # 瞬間移動(c69)のコマは布に見せない。ずらした分は描くときに置き場所で戻す
+        for i, x in enumerate(h[:]):
+            if i and (x - h[i - 1]).length * s.S > .25: o = o + h[i - 1] - x
+            s.off.append(o.copy())
+        for p, d in zip(P, s.off): p["hips"] = (p["hips"][0] + d, p["hips"][1])
+        s.off = s.off[24:]; h = [p["hips"][0] for p in P]; v = max((h[i + 12] - h[i]).length for i in range(len(h) - 12)) / .4 * s.S
         s.arm.location = s.arm.rotation_euler = (0, 0, 0); bpy.context.view_layer.update(); walk = v > .6 and not spec.get("mic"); s.P = s.K.shot(s.arm, s.obs, P, str(out / f"coat_{c}.npz"), 1, 24, walk); s.key, s.u0, s.u1 = c, a, b; (out / f"coat_{c}.npz").unlink(); print("コート", c, "腰の速さm/s", round(v, 2), "歩き" if walk else "", flush=True)
 
     def at(s, b, k=0.): q = s.arm.pose.bones[b]; return A_(s.arm.matrix_world @ q.head.lerp(q.tail, k))
@@ -261,7 +266,7 @@ def e67(E): h = E.u - 1.9; E.aura(4, 10, 25); E.hit((-9, 0, .1), (0, 0, 1), h, k
 blink = lambda t: .25 + .75 * max(0., math.sin(t * 3.6)) ** 2
 def e68(E): k = blink(E.t); E.aura(3 + 7 * k, 8 + 14 * k, 20 + 70 * k)
 def e69(E): e68(E); E.lamp = 60; E.red = 14
-def e70(E): E.aura(8, 18, 25); p = E.a.palm(); E.B.append(X.aura(*near(E.a, "hand.R", .32), E.t, 52, n=22, e=32, size=(.06, .25))); E.L.append((p + (0, -.1, .1), 160 + 120 * sm(E.u, 0, 2), .04)); E.rim = .6
+def e70(E): E.aura(8, 18, 25); p = E.a.palm(); E.B.append(X.aura(*near(E.a, "hand.R", .32), E.t, 52, n=22, e=32, size=(.06, .25))); E.L.append((p + (0, -.1, .1), (160 + 120 * sm(E.u, 0, 2)) * min(1., (np.linalg.norm(p - E.a.at("head", .5)) / .6) ** 2), .04)); E.rim = .6      # こぶしが顔の前にあるときは、顔が白く飛ばない強さへ下げる
 def e72(E): e70(E); E.hit((-7.5, 0, .05), (0, 0, 1), E.u - .8, k=.4)
 def pin(E): horned(E, aD, 1.02, math.pi, (-10.5, .2, 3.6)); E.lin = 1.; E.rim = .6
 def e73(E): pin(E); E.aura(8, 20, 90)
@@ -300,7 +305,7 @@ D = {  # k=決めコマ(カット内の秒)
  "c22": dict(k=1.9, B=P("c22", 0, (-.3, -1.), -90, mic="L"), cam=((-6, -8.5, 1.8), (2.2, .6, 1.9), 40), fx=lambda E: e20(E, "AB_car3")),
  "c23": dict(k=1., A=P("c23", 0, (-35.5, -.6), 90), cam=((-27.5, -8.5, 1.3), (-32.5, -.4, 1.3), 40), fx=e23),
  "c24": dict(k=1.3, cam=((.6, .2, 1.3), (5.4, 5.2, 1.), 40), fx=e24),
- "c25": dict(k=1.35, A=P("c25", 1.1, yaw=152, tilt=(-30, 0), path=lambda u: (*lerp((-33, -5.5), (-37.6, -14.8), sm(u, .9, 1.7)), .15 + .22 * sm(u, .9, 1.7) + .75 * math.sin(math.pi * sm(u, .9, 1.7)))), cam=((-28.5, -4.5, 1.7), (-36.4, -12.4, 1.3), 46), fx=e25),
+ "c25": dict(k=1.35, A=P("c25", 1.1, yaw=152, tilt=lambda u: (-30 * sm(u, .85, 1.1), 0), path=lambda u: (*lerp((-33, -5.5), (-37.6, -14.8), sm(u, .9, 1.7)), .15 + .22 * sm(u, .9, 1.7) + .75 * math.sin(math.pi * sm(u, .9, 1.7)))), cam=((-24, .5, 2.2), (-35, -10, 1.2), 46), fx=e25),
  "c26": dict(k=2.3, B=P("c26", 0, (-.3, -1.), -75, mic="L"), cam=rel("B", 28, 2.3, 1.)),
  "c27": dict(k=2.6, A=P("c27", 0, (-39.9, -14.7, .37), 20, hd=-98), cam=((-39.9, -12.6, 1.57), (-40.1, -14.7, 1.02), 40), fx=e27),
  "c28": dict(k=1.5, A=P("c28", 0, (-40.1, -14.9, .37), 0), cam=fixed(lambda c, u: ((-39., -15.2, 1.8), CH["A"].at("chest"), 50)), fx=e28),

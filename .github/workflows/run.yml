@@ -44,4 +44,4 @@ jobs:
           for b in ${BASE//,/ }; do gh release download "${b%%:*}" -p "${b#*:}" -D base --clobber; done
           for g in base/*.gpg; do [ -f "$g" ] && gpg --batch --quiet --pinentry-mode loopback --passphrase "$FACE_KEY" -o "${g%.gpg}" -d "$g" && rm "$g"; done; true
           ok=0; ./blender/blender -b --factory-startup --python-exit-code 1 --python "scripts/$SCRIPT.py" -- "$PART" $ARGS > "out/log_$PART.txt" 2>&1 || ok=1
-          tail -40 "out/log_$PART.txt"; f=$(echo "$PART" | tr -c "A-Za-z0-9\n" _); tar -czf - -C out . | gpg --batch --quiet --pinentry-mode loopback --passphrase "$FACE_KEY" -c -o "$f.tgz.gpg"; gh release upload "$TAG" "$f.tgz.gpg" --clobber; exit $ok
+          tail -40 "out/log_$PART.txt"; f=$(echo "$PART" | tr -c "A-Za-z0-9\n" _); tar -czf - -C out . | gpg --batch --quiet --pinentry-mode loopback --passphrase "$FACE_KEY" -c -o "$f.tgz.gpg"; for i in 1 2 3 4 5; do gh release upload "$TAG" "$f.tgz.gpg" --clobber && exit $ok; sleep 20; done; exit 1
