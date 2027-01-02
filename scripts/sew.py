@@ -260,15 +260,22 @@ def bake(arm, core, names, poses, start, f0=1, path=None, run=24, quality=8, wid
     s0 = {n: (poses[0][n][0], q) for n, (l, q) in start.items()}; cols = outer(names, arm)
     follow = follow or (lambda: None); blend(arm, s0, s0, 1.); follow(); bpy.context.view_layer.update(); report(f"{core.name} 始まり", inside(ev(core), cols))
     if wide: clear(core, cols); report(f"{core.name} 直した始まり", inside(ev(core), cols))
-    c, s, q = cloth(core, core["fab"], 1, run + len(poses), quality); s.rest_shape_key = core.data.shape_keys.key_blocks["rest"]; s.pin_stiffness = 8.; s.bending_damping = 5.; q.collision_quality = 3 if quality <= 8 else 5; q.use_self_collision = True; q.self_distance_min = .004; q.vertex_group_self_collisions = "noself"; out = []
     k = min(5, len(poses) - 1); go = (poses[k]["hips"][0] - poses[0]["hips"][0]) * (run / max(1, k))   # 助走の間に、止まった所から最初のコマの速さまで進ませる(急に動き出すと布が跳ね上がる)
-    for i in range(1, run + len(poses) + 1):
+    def pose(i):
         t = min(1., (i - 1) / max(1, run)); p = poses[max(0, i - run - 1)]; d = go * (.5 - t ** 3 + t ** 4 / 2)
         if t < 1: p = {**p, "hips": (p["hips"][0] - d, p["hips"][1])}
         blend(arm, {**s0, "hips": (p["hips"][0], s0["hips"][1])}, p, t * t * (3 - 2 * t))
         if t < 1:
             for n, k in (via or {}).items(): arm.pose.bones[n].rotation_quaternion = along([(0., s0[n][1]), *k, (1., p[n][1])], t)
-        follow(); sc.frame_set(i)
+        follow(); return [pb.matrix_basis.copy() for pb in arm.pose.bones]
+    # 姿勢は先に全コマ分を決めておく。コマの途中で場面を更新すると、当たりの相手が1コマに2回評価され、前のコマからの動きが消えて布をすり抜ける(Blender の MOD_collision は評価のたびに「前の位置」を入れ替える)
+    K = [pose(i) for i in range(1, run + len(poses) + 1)]
+    def put(M):
+        for pb, b in zip(arm.pose.bones, M): pb.matrix_basis = b
+    put(K[0]); bpy.context.view_layer.update()
+    c, s, q = cloth(core, core["fab"], 1, run + len(poses), quality); s.rest_shape_key = core.data.shape_keys.key_blocks["rest"]; s.pin_stiffness = 8.; s.bending_damping = 5.; q.collision_quality = 3 if quality <= 8 else 5; q.use_self_collision = True; q.self_distance_min = .004; q.vertex_group_self_collisions = "noself"; out = []
+    for i, M in enumerate(K, 1):
+        put(M); sc.frame_set(i)
         if i > run: out.append(ev(core).astype("f4"))
     out = np.array(out); pn = np.array([v.groups[k].weight for v in core.data.vertices for k in range(len(v.groups)) if v.groups[k].group == core.vertex_groups["pin"].index]); report(f"{core.name} 最後のコマ 当たりの面{sum(len(o.data.polygons) for o in cols)}", D := inside(out[-1], cols)); where(out[-1], cols, D)
     print("@布", core.name, "点", len(out[0]), "固定した点(重さ1)", int((pn > .99).sum()), "弱く留めた点", int((pn <= .99).sum()), "コマ", run, "+", len(poses), "秒", round(time.time() - t0), "1コマの最大の動きmm", round(1000 * float(np.linalg.norm(np.diff(out, axis=0), axis=2).max())) if len(out) > 1 else 0, "いちばん低い点m", round(float(out[-1][:, 2].min()), 3)); assert np.isfinite(out).all() and abs(out).max() < 6, "布が飛んだ"
