@@ -39,7 +39,7 @@ def pose(f):
     for pb in PB: pb.rotation_mode = "QUATERNION"; pb.matrix_basis = Matrix()
     f(); bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
     print("@しわの強さ", f.__name__, {o.name: {k.name: round(k.value, 2) for k in o.evaluated_get(dg).data.shape_keys.key_blocks[1:]} for o in obs if o.name in ("A_jacket", "A_pants", "A_cuff1", "A_bag1", "B_jacket", "B_slacks")})   # ドライバーが効いているか
-    if who != "A": st.clear(); [K.swing(arm, st) for _ in range(40)]; bpy.context.view_layer.update()
+    if who != "A" and f in (p_ref, p_rest): st.clear(); [K.swing(arm, st) for _ in range(40)]; bpy.context.view_layer.update()
 
 
 sc.render.engine = "CYCLES"; sc.cycles.samples = 40; sc.cycles.use_denoising = True; sc.view_settings.view_transform = "Standard"; w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; bg = w.node_tree.nodes["Background"]; bg.inputs[0].default_value = (.93, .96, 1, 1)
@@ -71,6 +71,7 @@ if who == "B":                                                  # コートな�
     shoot("suit_chest", (0, 0, 1.24), (-.25, -1, .1), .72, (900, 900)); [setattr(o, "hide_render", False) for o in ck]; K.glow(3.); shoot("glow_front", (0, 0, cz), (-.25, -1, 0), H, full); K.glow(0.)
 for n, d in (("fr", (-.7, -1, .15)), ("bl", (.7, 1, .15)), ("top", (.3, -.8, 1.2))): shoot("six_" + n, (0, 0, cz), d, H, full)
 shoot("zoom_chest", (0, 0, 1.30 * S), (-.25, -1, .1), .72, (900, 900)); shoot("zoom_waist", (0, 0, .92 * S), (-.45, -1, .1), .62, (900, 900)); h = Vector(PB["hand.L"].tail) * S; shoot("hand_back", h, (1, -.5, .1), .30, (900, 900), dist=3.); shoot("hand_front", h, (.1, -1, .1), .30, (900, 900), dist=3.); shoot("zoom_feet", (0, -.05, .13 * S), (-.6, -1, .5), .55, (900, 620)); shoot("zoom_back", (0, 0, 1.1 * S), (.4, 1, .15), .9, (900, 900))
+if who == "B": [setattr(o, "hide_render", True) for o in ck]                  # 曲げた姿勢はスーツだけを見る。コートは布の計算をする t_coat.py で確かめる
 for n, f in (("up", p_up), ("punch", p_punch), *([("turn", p_turn), ("bow", p_bow), ("onehand", p_onehand), ("mic", p_mic)] if who == "B" else []), ("squat", p_squat), ("kick", p_kick), ("kneel", p_kneel)):
     if only and not any(("bend_" + n).startswith(o) for o in only): continue
     pose(f); base = .0
@@ -78,7 +79,7 @@ for n, f in (("up", p_up), ("punch", p_punch), *([("turn", p_turn), ("bow", p_bo
         from mathutils.bvhtree import BVHTree
         dg = bpy.context.evaluated_depsgraph_get()
         def ev(o): e = o.evaluated_get(dg); q = e.to_mesh(); V = np.array([v.co[:] for v in q.vertices]); F = [p.vertices[:] for p in q.polygons]; e.to_mesh_clear(); return V * S, F
-        low = min(ev(o)[0][:, 2].min() for o in obs if len(o.data.vertices) > 2000); base = low + .55 * S; bpy.ops.mesh.primitive_plane_add(size=6, location=(0, 0, low)); fl = bpy.context.object; fl.data.materials.append(bpy.data.materials.new("floor"))
+        low = min(ev(o)[0][:, 2].min() for o in obs if len(o.data.vertices) > 2000 and not o.hide_render); base = low + .55 * S; bpy.ops.mesh.primitive_plane_add(size=6, location=(0, 0, low)); fl = bpy.context.object; fl.data.materials.append(bpy.data.materials.new("floor"))
         pn = next((o for o in obs if o.name.endswith(("pants", "slacks"))), None); sk = next(o for o in obs if o.name.endswith(("_body", "gloves")) ); V, F = ev(pn); bv = BVHTree.FromPolygons(V.tolist(), F); A, _ = ev(sk); r = np.array([v.co.x for v in sk.data.vertices]) < -.40; dep = []
         for p in A[r]:
             q, nn, _, di = bv.find_nearest(Vector(p))
@@ -86,10 +87,4 @@ for n, f in (("up", p_up), ("punch", p_punch), *([("turn", p_turn), ("bow", p_bo
         print("@片膝 手と腕の点", int(r.sum()), "ズボンの内側", len(dep), "最大の深さmm", round(1000 * max(dep, default=0), 1), "手のいちばん低い点と床mm", round(1000 * (A[r][:, 2].min() - low), 1)); h = Vector(PB["hand.R"].head) * S
         for k, d in (("a", (-1, -.6, .25)), ("b", (-.2, -1, .2)), ("c", (.6, -1, .5)), ("d", (-1, .7, .3))): shoot(f"kneelhand_{k}", h, d, .62, (700, 700), dist=3.)
         shoot("bend_kneel_f", (0, 0, base), (-.45, -1, .12), 1.5 * S, (620, 760)); shoot("bend_kneel_b", (0, 0, base), (.9, .75, .15), 1.5 * S, (620, 760)); bpy.data.objects.remove(fl); continue
-    if who == "B":                                              # コートが上着・パンツへ入った量
-        from mathutils.bvhtree import BVHTree
-        dg = bpy.context.evaluated_depsgraph_get(); g = lambda nm: (lambda e: (lambda q: (np.array([v.co[:] for v in q.vertices]), [p.vertices[:] for p in q.polygons]))(e.to_mesh()))(bpy.data.objects[nm].evaluated_get(dg)); CO = g("B_coat")[0]; r = []
-        for nm in ("B_jacket", "B_slacks"):
-            V, F = g(nm); bv = BVHTree.FromPolygons(V.tolist(), F); dep = [di for p in CO[::3] for q, nn, _, di in [bv.find_nearest(Vector(p))] if di < .08 and (Vector(p) - q).dot(nn) < 0]; r.append(f"{nm} {100 * len(dep) / len(CO[::3]):.1f}% 最大{1000 * max(dep, default=0):.0f}mm")
-        print("@コートの入り込み", n, *r, "右手の高さm", round(PB["hand.R"].tail.z * S, 3))
     shoot(f"bend_{n}_f", (0, 0, 1.0 * S), (-.45, -1, .12), 2.35 * S, (620, 760)); shoot(f"bend_{n}_b", (0, 0, 1.0 * S), (.9, .75, .15), 2.35 * S, (620, 760))

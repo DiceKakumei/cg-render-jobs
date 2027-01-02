@@ -69,9 +69,9 @@ def weave(k, u, v, kind):
         U, V = u * (1 / pu) + .7 * n(u * 160, v * 60), v * (1 / pv) + .7 * n(u * 60, v * 160); i = k.floor(U); x = k.abs(2 * (U - i) - 1); w = V + .8 * x + .5 * k.mod(i, 2); j = k.floor(w); b = 2 * (w - j) - 1; q = 2 * x - 1
         h = (1 - b * b) * (1 - .8 * q * q); t = (1 - tone * .5 + tone * .9 * h) * (1 + slub * 2.2 * n(i * 1.37 + .5, j * .31 + .5))
     elif form == "satin": h = .5 + n(u * (1 / pu), v * 60); t = 1 + slub * (h - .5)
-    else: h = .5 + 1.2 * n(u * (1 / pu), v * (1 / pv), 2.); t = 1 + slub * 1.4 * (h - .5)
+    else: x = (u + v) * (.7 / pu); r = k.abs(2 * (x - k.floor(x)) - 1); h = .5 + 1.0 * n(u * (2. / pu) + v * 330, v * 130 - u * 40) + .42 * (r - .5); t = 1 + slub * 1.4 * (h - .5)   # 紡毛: 細かい綾の上に、たてへ寝た短い毛(長さ約4mm)
     if form == "knit": far = 1.1 * n(u * 520, v * 130) + .9 * n(u * 90, v * 420) + .5 * n(u * 60, v * 60)           # 杢(もく)のまだら
-    elif form == "fuzz": far = .9 * n(u * 330, v * 330, 1.) + .6 * n(u * 60, v * 75, 1.)
+    elif form == "fuzz": far = .9 * n(u * 420 + v * 90, v * 75) + .6 * n(u * 70, v * 22)
     elif form == "satin": far = .8 * n(u * 420, v * 14) + .3 * n(u * 90, v * 9)
     else: far = .8 * n(u * 420, v * 26) + .65 * n(u * 30, v * 380) + .55 * n(u * 900, v * 60) + (.9 * n((u * (1 / pu) + v * (1 / pv)) * .30, (u - v) * 75) if rep != (1, 1) else 0.)   # 糸の向きに伸びた筋(長さ10～60mm、幅1～4mm)と、綾のうねの濃淡
     return t, h, far
@@ -111,6 +111,7 @@ def mat(name, rgb, rough=.85, grain=.0010, bump=.00025, mottle=.12, metal=0., st
         if crease:                                               # 小じわ: しわの大きい所だけに掛ける細い折れ目。平らな所は0
             c1, c2 = k.abs(k.noise(U * 38. + V * 22., V * 85. - U * 20., 1.) - .5), k.abs(k.noise(U * 52. - V * 30., V * 70. + U * 34., 1.) - .5); nor = bumps(((k.m("MINIMUM", c1 * 5., 1.) + .7 * k.m("MINIMUM", c2 * 5., 1.)) * k.m("MINIMUM", k.m("MAXIMUM", (k.abs(fold) - .0015) * 400., 0.), 1.)).o, crease)
         if weave_ == "wool": nor = bumps(k.noise(U * 9. + V * 2.5, V * 5. - U * 3., 1.).o, .010)                                  # 厚いウールのゆるい起伏。法線だけで、布の形は変えない
+        if weave_ == "satin": nor = bumps((k.noise(U * 17. + V * 1.5, V * 1.3) + .35 * k.noise(U * 38. - V * 2., V * 3.)).o, .016)      # 裏地のたるみ: 間隔4～8cmの縦の波。法線だけで、布の形は変えない
         nor = bumps((h * near).o, bump, nor)
     else:
         fine = tex(1 / grain, 2); g = mix(1., mix(1., col, mix(rng(fine, .25, .75, 0., 1.), (1 - mottle,) * 3 + (1,), (1 + mottle,) * 3 + (1,)), "MULTIPLY"), mix(rng(big, .3, .7, 0., 1.), (.90,) * 3 + (1,), (1.10,) * 3 + (1,)), "MULTIPLY"); nor = bumps(fine, bump)
@@ -239,19 +240,23 @@ def crease_list(g, fam, r):
 
 
 def creases(P, sets):
-    """sets=[(種類 T/L/A, 左右, 効く所 f(P)→0～1, 乱数の種, [しわの並び])] → 点ごとの高さ。断面は、片側が急で片側がなだらかな細い山と、広く浅い谷。両はしは細く消える"""
+    """sets=[(種類 T/L/A, 左右, 効く所 f(P)→0～1, 乱数の種, [しわの並び])] → 点ごとの高さ。断面は、片側が急で片側がなだらかな細い山と、広く浅い谷。両はしは細く消える。
+    6つ目(あれば)=断面の形 (山のとがり:小さいほど稜線が鋭い, 急な側の倍率, 両はしの幅の割合)"""
     d = np.zeros(len(P))
-    for kind, s, on, seed, fams in sets:
+    for kind, s, on, seed, fams, *sh in sets:
+        pw, st, en = sh[0] if sh else (1.5, 1.6, .5)
         g = np.random.default_rng(seed); u, v, per = around(P, kind, s); e = np.zeros(len(P))
         for fam in fams:
             for uc, vc, a, l, w, h, bend in crease_list(g, fam, per / 2 / math.pi):
-                bend, flip = bend * l * g.uniform(-1, 1), g.choice((-1, 1)); x = (u - uc + per / 2) % per - per / 2; y = v - vc; p = (x * math.cos(a) + y * math.sin(a)) / l * 2; q = np.abs(p) < 1; p = p[q]; k = np.sqrt(1 - p * p); c = flip * (y[q] * math.cos(a) - x[q] * math.sin(a) - bend * p * p) / (w * (.5 + .5 * k)); c = np.where(c > 0, c * 1.6, c)
-                e[q] += h * k * (np.exp(-np.abs(c) ** 1.5) - .42 * np.exp(-((np.abs(c) - 2.3) / 1.1) ** 2))
+                bend, flip = bend * l * g.uniform(-1, 1), g.choice((-1, 1)); x = (u - uc + per / 2) % per - per / 2; y = v - vc; p = (x * math.cos(a) + y * math.sin(a)) / l * 2; q = np.abs(p) < 1; p = p[q]; k = np.sqrt(1 - p * p); c = flip * (y[q] * math.cos(a) - x[q] * math.sin(a) - bend * p * p) / (w * (en + (1 - en) * k)); c = np.where(c > 0, c * st, c)
+                e[q] += h * k * (np.exp(-np.abs(c) ** pw) - .42 * np.exp(-((np.abs(c) - 2.3) / 1.1) ** 2))
         d += e * on(P)
     return d
 
 
 HANG = {}                                                        # 物の名前 → [(姿勢の信号, ずれ)]。しわでなく、物ごとに決めた動き(ももの上に乗る革袋)
+RING = {}                                                        # ひもの名前 → (断面の点の数, 太さ)。tubes() が書く
+SEAT = {}                                                        # 縫い目・縁取りの名前 → [のせる布の名前]。flex() が、しわを付けたあとの面へ落とし直す
 FLEX = {}                                                        # 服の名前 → (元の点, [(形の名前, 姿勢の信号, ずれ)])
 
 
@@ -277,11 +282,53 @@ def signal(name):
     return f"smoothstep({lo},{hi},{e})", b
 
 
+def cling(ob, Q):
+    """点 Q のいちばん近い面 → (三角の頂点の番号 [n,3], 重み [n,3])"""
+    bv = tree(ob); P = co(ob); F = [p.vertices[:] for p in ob.data.polygons]; J, W = np.zeros((len(Q), 3), int), np.zeros((len(Q), 3))
+    for i, q in enumerate(Q):
+        p, _, k, _ = bv.find_nearest(Vector(q)); f = F[k]; J[i], W[i] = max(((t, bary(np.array(p), *P[list(t)])) for t in ((f[0], f[j], f[j + 1]) for j in range(1, len(f) - 1))), key=lambda x: x[1].min())
+    W = np.clip(W, 0, None); return J, W / W.sum(1, keepdims=True)
+
+
+def bary(p, a, b, c):
+    """三角 a,b,c の中の p の重み"""
+    u, v, w = b - a, c - a, p - a; uu, uv, vv, wu, wv = u @ u, u @ v, v @ v, w @ u, w @ v; d = uu * vv - uv * uv + 1e-30; s, t = (vv * wu - uv * wv) / d, (uu * wv - uv * wu) / d; return np.array((1 - s - t, s, t))
+
+
+def seat(name, P, hosts, lift=.45):
+    """縫い目(ひもの点 P)を布の面にのせる。hosts=[(物, 点, {形の名前: (信号, ずれ)})]。重なった布では、いちばん外の面にのせる。lift=面からの高さ(太さに対する割合)
+    → (新しい点, [(形の名前, 信号, ずれ)], 三角の番号(hostsをつないだ番号), 重み)。布の三角に貼り付けるので、形も重みも布とまったく同じに動く"""
+    g, r = RING[name]; c = P.reshape(-1, g, 3).mean(1); X = np.concatenate([x for _, x, _ in hosts]); at = np.cumsum([0] + [len(x) for _, x, _ in hosts]); best = None
+    def pos(X, J, W): T = X[J]; n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-15; return (T * W[..., None]).sum(1), n
+    for k, (ob, x, _) in enumerate(hosts):
+        J, W = cling(ob, c); J = J + at[k]; f, n = pos(X, J, W); h = ((c - f) * n).sum(1); ok = np.linalg.norm(c - f - n * h[:, None], axis=1) < .002
+        if best is None: best = [J, W, np.where(ok, h, 9.)]
+        else: u = ok & (np.abs(h) < .012) & (h < best[2]); best = [np.where(u[:, None], J, best[0]), np.where(u[:, None], W, best[1]), np.where(u, h, best[2])]
+    J, W, _ = best; put_ = lambda X: (lambda f, n: f + n * r * lift)(*pos(X, J, W)); c1 = put_(X); K = []
+    for nm in dict.fromkeys(q for _, _, d in hosts for q in d):
+        D = np.concatenate([d[nm][1] if nm in d else np.zeros_like(x) for _, x, d in hosts]); K.append((nm, next(d[nm][0] for _, _, d in hosts if nm in d), np.repeat(put_(X + D) - c1, g, 0)))
+    return P + np.repeat(c1 - c, g, 0), K, np.repeat(J, g, 0), np.repeat(W, g, 0)
+
+
+def follow(ob, hosts, J, W):
+    """骨の重みも、のせた三角から取り直す"""
+    M, b = {}, 0
+    for h, x, _ in hosts:
+        nm = [g.name for g in h.vertex_groups]
+        for v in h.data.vertices:
+            for g in v.groups: M.setdefault(nm[g.group], np.zeros(sum(len(x) for _, x, _ in hosts)))[b + v.index] = g.weight
+        b += len(x)
+    for g in list(ob.vertex_groups): ob.vertex_groups.remove(g)
+    for k, w in M.items():
+        q = (w[J] * W).sum(1); i = np.nonzero(q > 1e-4)[0]
+        if len(i): g = ob.vertex_groups.new(name=k); [g.add([int(a)], float(q[a]), "REPLACE") for a in i]
+
+
 def flex(obs, arm, warp=None):
     """rumple(pose=…) のしわを、服と、その服に付いた部品(縫い目・えり・ポケット)の形(シェイプキー)にし、骨の向きで動かす。warp(物)=最後に体格を写す関数(B)。革と固い部品には付けない"""
     from mathutils.kdtree import KDTree
-    T = {}; maps = warp
-    for ob in obs:
+    T = {}; maps = warp; done = {}
+    for ob in sorted(obs, key=lambda o: o.name in SEAT):        # 縫い目は、のせる布が決まってから
         warp = maps(ob) if maps else None
         h = ob.name if ob.name in FLEX else ob.get("_host"); mt = ob.data.materials[0].name if ob.type == "MESH" and ob.data.materials else ""; P = co(ob)
         if ob.name not in HANG and (h not in FLEX or ob.get("_rigid") or "leather" in mt or mt in ("A_tan", "A_lthread")): warp and setco(ob, warp(P)); continue
@@ -289,7 +336,9 @@ def flex(obs, arm, warp=None):
         J = np.zeros((len(P), 3), int); W = np.ones((len(P), 3))
         for i, p in enumerate(() if ob.name in HANG else P):
             for c, (_, k, r) in enumerate(T[h].find_n(p, 3)): J[i, c], W[i, c] = k, 1 / (r + 1e-5)
-        W /= W.sum(1, keepdims=True); B = warp(P) if warp else P; K = [(g, g, d) for g, d in HANG[ob.name]] if ob.name in HANG else [(n, g, (d[J] * W[..., None]).sum(1)) for n, g, d in FLEX[h][1]]; K = [k for k in K if np.abs(k[2]).max() > 2e-4]; setco(ob, B)
+        W /= W.sum(1, keepdims=True); B = warp(P) if warp else P; K = [(g, g, d) for g, d in HANG[ob.name]] if ob.name in HANG else [(n, g, (d[J] * W[..., None]).sum(1)) for n, g, d in FLEX[h][1]]
+        if ob.name in SEAT: hs = [done[n] for n in SEAT[ob.name]]; P, K, J, W = seat(ob.name, P, hs); follow(ob, hs, J, W); B = P
+        K = [k for k in K if np.abs(k[2]).max() > 2e-4]; setco(ob, B); done[ob.name] = (ob, B, {n: (g, d) for n, g, d in K})
         if not K: continue
         ob.shape_key_add(name="Basis")
         for n, g, d in K:
@@ -299,7 +348,7 @@ def flex(obs, arm, warp=None):
             for b, q in zip(bs, ("pqrs", "tuvw")):
                 for v, c in zip(q, "WXYZ"): x = dr.variables.new(); x.name = v; x.type = "TRANSFORMS"; t = x.targets[0]; t.id = arm; t.bone_target = b; t.transform_type = "ROT_" + c; t.rotation_mode = "QUATERNION"; t.transform_space = "LOCAL_SPACE"
             assert len(e) < 256, len(e); dr.expression = e
-    FLEX.clear(); HANG.clear()
+    FLEX.clear(); HANG.clear(); SEAT.clear()
 
 
 def boxes(P, lst, kind="T", s=0):
@@ -373,6 +422,7 @@ def tubes(name, paths, r, mt, seg=6, cap=True, closed=False):
             a = a - T[i] * (a @ T[i]); a /= np.linalg.norm(a) + 1e-12; c = np.cross(T[i], a); V += [P[i] + R[i] * (a * math.cos(k * 2 * math.pi / seg) + c * math.sin(k * 2 * math.pi / seg)) for k in range(seg)]
         for i in range(n if closed else n - 1): F += [(b0 + i * seg + k, b0 + i * seg + (k + 1) % seg, b0 + (i + 1) % n * seg + (k + 1) % seg, b0 + (i + 1) % n * seg + k) for k in range(seg)]
         if cap and not closed: F += [tuple(b0 + k for k in range(seg))[::-1], tuple(b0 + (n - 1) * seg + k for k in range(seg))]
+    RING[name] = (seg, float(np.max(r)))
     return mesh(name, V, F, mt, np.asarray(V)[:, [0, 2]])
 
 
@@ -505,8 +555,8 @@ def W(ob): return ob["_w"]
 HOST = {}
 
 
-def bind(ob, arm, m, host=None, rigid=None, hand=False, extra=None):
-    """host=この服と同じ動き(いちばん近い点の重み)、rigid=この点の重みで固い物として動く、extra=点の列→{骨: 割合}(その分だけ、別の骨に付け替える)"""
+def bind(ob, arm, m, host=None, rigid=None, hand=False, at=None):
+    """host=この服と同じ動き(いちばん近い点の重み)、rigid=この点の重みで固い物として動く、at=点の列→点の列(重みを取る場所をずらす)"""
     ob["_host"] = host.name if host else ob.name; ob["_rigid"] = int(rigid is not None)
     if host is None and rigid is None:
         rig.skin(ob, arm, m, hand=hand); nm = [g.name for g in ob.vertex_groups if g.name in arm.data.bones]; M = np.zeros((len(ob.data.vertices), len(nm)))
@@ -515,19 +565,18 @@ def bind(ob, arm, m, host=None, rigid=None, hand=False, extra=None):
                 if g.group < len(nm): M[v.index, g.group] = g.weight
         from mathutils.kdtree import KDTree
         P = co(ob); kd = KDTree(len(P)); [kd.insert(p, i) for i, p in enumerate(P)]; kd.balance(); HOST[ob.name] = (kd, M, nm); return ob
-    kd, M, nm = HOST[host.name]; P = np.array(rigid, float)[None] if rigid is not None else co(ob); A = np.zeros((len(P), len(nm)))
+    kd, M, nm = HOST[host.name]; P = np.array(rigid, float)[None] if rigid is not None else co(ob); P = at(P) if at else P; A = np.zeros((len(P), len(nm)))
     for i, p in enumerate(P):
         q = kd.find_n(p, 4)
         if p[2] < .78 and p[2] > .15 and abs(p[0]) < .30: q = [x for x in q if x[0][0] * p[0] > 0] or q   # 反対の脚の重みを拾わない
         w = np.array([1 / (d + 1e-4) for _, _, d in q]); A[i] = (w[:, None] * M[[j for _, j, _ in q]]).sum(0) / w.sum()
-    for k, w in (extra(P) if extra else {}).items(): A *= 1 - w[:, None]; A[:, nm.index(k)] += w
     A[A < 2e-3] = 0; A /= A.sum(1, keepdims=True); n = len(ob.data.vertices)
     for j, k in enumerate(nm):
         if not A[:, j].any(): continue
         g = ob.vertex_groups.new(name=k)
         if rigid is not None: g.add(range(n), float(A[0, j]), "REPLACE")
         else: [g.add([int(i)], float(A[i, j]), "REPLACE") for i in np.nonzero(A[:, j])[0]]
-    P = co(ob); rig.hook(ob, arm, m, P if rigid is None else np.repeat(np.array(rigid, float)[None], n, 0)); return ob
+    rig.hook(ob, arm, m, P if rigid is None else np.repeat(P, n, 0)); return ob
 
 
 def skin_mat(rgb=(164, 120, 98)):
