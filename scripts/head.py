@@ -230,7 +230,7 @@ def tongue(y0=-.096, zc=1.6035):
 ER, IR = .0122, .0057                                  # 眼球の半径, 虹彩の半径
 def eye(pupil=.0022):
     """眼球(中心が原点、前=-Y)。白目+虹彩の皿 と 角膜。返り値 [(V,F), (V,F)]、虹彩の範囲は半径IR"""
-    rr = np.r_[np.linspace(.0003, IR, 22), IR + .00025, IR + .0006, np.linspace(IR + .0014, ER * .995, 12)]; d = np.sqrt(np.clip(ER ** 2 - rr ** 2, 0, None)); k = rr <= IR; ir = math.sqrt(ER ** 2 - IR ** 2)
+    rr = np.r_[np.linspace(.00001, IR, 22), IR + .00025, IR + .0006, np.linspace(IR + .0014, ER * .995, 12)]; d = np.sqrt(np.clip(ER ** 2 - rr ** 2, 0, None)); k = rr <= IR; ir = math.sqrt(ER ** 2 - IR ** 2)
     y = np.where(k, ir - .0011 + .0009 * (rr / IR) ** 2 - .0012 * ss((pupil - rr) / .0003), d); rb = np.r_[rr, ER * np.sin(np.linspace(np.pi / 2, .05, 12))]; yb = np.r_[y, -ER * np.cos(np.linspace(np.pi / 2, .05, 12))]
     rc = np.linspace(.0002, IR + .0009, 18); yc = np.sqrt(ER ** 2 - rc ** 2) + .0012 * (1 - ss(rc / (IR + .0009)) ** .9) + .00006
     a = np.arange(64) / 64 * 2 * np.pi; f = lambda r, y_: patch(np.stack([np.outer(r, np.cos(a)), -np.repeat(y_[:, None], 64, 1), np.outer(r, np.sin(a))], -1)); return [f(rb, yb), f(rc, yc)]
