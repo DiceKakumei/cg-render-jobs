@@ -55,6 +55,11 @@ class Char:
                 for l in SH: v[l] = v.co
         for a_, b in zip(rows, rows[1:]):
             for i in range(128): f = bm.faces.new((a_[i - 1], b[i - 1], b[i], a_[i])); f.smooth = True
+        N_ = [v for v in bm.verts if 1.515 < v.co.z < 1.575 and not v.is_boundary]; C_ = [v.co.copy() for v in N_]; w_ = [sm(v.co.z, 1.575, 1.555) for v in N_]      # うなじの深い横じわが継ぎ目に見えるので、ふちの前後をならす
+        for _ in range(12): bmesh.ops.smooth_vert(bm, verts=N_, factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+        for v, q, w in zip(N_, C_, w_):
+            dl = (v.co - q) * w; v.co = q + dl
+            for l in SH: v[l] = v[l] + dl
         bm.verts.index_update(); ri, pi = [v.index for v in E], A_([[v.index for v in w] for w in rows[1:]]).astype(int); bm.to_mesh(hd.data); bm.free(); hd.data.update(); head_bl.attach(O, a, m, o)
         kd = KDTree(len(o.data.vertices)); [kd.insert(v.co, v.index) for v in o.data.vertices]; kd.balance(); gn = lambda ob, i: {ob.vertex_groups[g.group].name: g.weight for g in ob.data.vertices[i].groups}; RW_ = [gn(hd, i) for i in ri]
         for w, z in zip(pi, Z):
