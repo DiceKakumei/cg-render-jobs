@@ -972,7 +972,8 @@ def power(t):
         if 7.6 <= t < 35 and -62 < x < -18: on = 0. if t > 7.6 + (x + 62) / 44 * 3.0 else 1.
         if t >= 93.2: on = 0. if t > 93.2 + min(abs(x), 290) / 290 * 2.4 else 1.
         if t > 288.3: on = 1. if abs(x) > 60 else 0.
-        o['pw'] = on; l.data.energy = l['e'] * on; o.update_tag()
+        o['pw'] = on; l.data.energy = l['e'] * on * (5. if 6.9 <= t < 11 and -62 < x < -18 else 1.);      # c03: 消えたことが分かるよう、消える前を強くする
+        o.update_tag()
     set_pw('lampy', 0. if t >= 93.6 else 1.); k = sum(lamp_on(f'f1_{s}', t) for s in range(8)) / 8; S.sky.default_value = 3.6 - 1.9 * k; S.moon.data.energy = .85 - .81 * k
 
 

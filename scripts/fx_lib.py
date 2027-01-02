@@ -57,7 +57,7 @@ def zig(a, b, rng, rough, lv=6):
 def bolt(a, b, t, seed, e=40., r=.012, forks=5, rough=.11, hz=12):
     """aからbへの稲妻。大まかな道は種で固定し、細かい折れだけ毎秒hz回変える(明るさは変えないので点滅にならない)"""
     base = zig(a, b, rnd(seed), rough * .8, 3); g = rnd(seed, int(np.floor(t * hz + 1e-6)), 7)
-    p = np.vstack([zig(x, y, g, rough, 3)[:-1] for x, y in zip(base[:-1], base[1:])] + [base[-1:]]); out = [tube(p, r, 4, e)]; L = np.linalg.norm(np.subtract(b, a))
+    L = np.linalg.norm(np.subtract(b, a)); lv = int(np.clip(np.ceil(np.log2(L / 8 / .06)), 3, 6)); p = np.vstack([zig(x, y, g, rough, lv)[:-1] for x, y in zip(base[:-1], base[1:])] + [base[-1:]]); out = [tube(p, r, 4, e)]      # 長い稲妻も約6cmごとに折る(粗いと、寄りで太い棒に見える)
     for _ in range(forks):
         i = int(g.integers(len(p) // 8, len(p) * 7 // 8)); d = unit(unit(np.subtract(b, a)) + g.normal(size=3) * .55); q = zig(p[i], p[i] + d * L * g.uniform(.08, .22), g, rough, 4)
         out.append(tube(q, np.linspace(r * .55, r * .1, len(q)), 3, np.linspace(e * .5, e * .1, len(q))))
