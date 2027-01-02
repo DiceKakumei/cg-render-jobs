@@ -283,34 +283,50 @@ def glow(x): bpy.data.materials["B_lining"].node_tree.nodes["GLOW"].outputs[0].d
 
 
 def lining():
-    m = C.mat("B_lining", (104, 15, 27), .78, .0015, .00010, .14, spec=.18); nt = m.node_tree; b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"); v = nt.nodes.new("ShaderNodeValue"); v.name = v.label = "GLOW"; v.outputs[0].default_value = 0.
+    m = C.mat("B_lining", (83, 17, 31), .62, bump=.00003, spec=.22, weave_="satin"); nt = m.node_tree; b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"); v = nt.nodes.new("ShaderNodeValue"); v.name = v.label = "GLOW"; v.outputs[0].default_value = 0.
     b.inputs["Emission Color"].default_value = C.lin((255, 14, 26)); nt.links.new(v.outputs[0], b.inputs["Emission Strength"]); return m
 
 
 def build(arm, mf):
     m = body.build(TORSO=body_f.TORSO, NECK=body_f.NECK, ARM=body_f.ARM, LEG=body_f.LEG, FOOT=body_f.FOOT, toe_tip=(.100, -.169, .014)); m["muscle"] = body_f.MUSCLE; warp, unwarp, flat = mf["warp"], mf["unwarp"], mf["flat"][0]
-    suit = C.mat("B_suit", (20, 21, 37), .9, .0015, .00034, .22, spec=.16); tr = C.mat("B_trouser", (18, 20, 35), .9, .0015, .00034, .22, spec=.16); shirt = C.mat("B_shirt", (158, 154, 156), .8, .0010, .00008, .06, spec=.3); tie = C.mat("B_tie", (13, 17, 33), .55, .0013, .00012, .12, spec=.4); btn = C.mat("B_button", (21, 29, 46), .55, .002, .00006, .10)
-    wool = C.mat("B_coatwool", (7, 7, 8), .97, .0022, .00030, .25, spec=.07); red = lining(); glove = C.mat("B_glove", (15, 15, 17), .38, .0018, .00010, .12, spec=.45); shoe = C.mat("B_pump", (13, 13, 15), .24, .004, .00002, .06, coat=.35); th = C.mat("B_thread", (15, 16, 27), .9, spec=.2); cb = C.mat("B_cbutton", (16, 15, 16), .32, .004, .00001, .05); nylon = C.mat("B_stocking", (72, 54, 48), .48, .0008, .00003, .08, sheen=.25)
+    suit = C.mat("B_suit", (13, 19, 34), .9, bump=.0002, spec=.16, weave_="suiting", crease=.0005); tr = C.mat("B_trouser", (12, 18, 32), .9, bump=.0002, spec=.16, weave_="suiting", crease=.0005); shirt = C.mat("B_shirt", (136, 139, 141), .8, bump=.00008, spec=.3, weave_="poplin", crease=.0006); tie = C.mat("B_tie", (13, 17, 33), .55, .0013, .00012, .12, spec=.4); btn = C.mat("B_button", (21, 29, 46), .55, .002, .00006, .10)
+    wool = C.mat("B_coatwool", (7, 7, 8), .97, bump=.0003, spec=.07, weave_="wool"); red = lining(); glove = C.mat("B_glove", (15, 15, 17), .38, .0018, .00010, .12, spec=.45); shoe = C.mat("B_pump", (13, 13, 15), .24, .004, .00002, .06, coat=.35); th = C.mat("B_thread", (15, 16, 27), .9, spec=.2); cb = C.mat("B_cbutton", (16, 15, 16), .32, .004, .00001, .05); nylon = C.mat("B_stocking", (72, 54, 48), .48, .0008, .00003, .08, sheen=.25)
     obs, real = [], []; add = lambda host, *o, rigid=None: [obs.append(C.bind(x, arm, m, host, rigid)) for x in o]; U = lambda x, z: unwarp([[x, 0, z]])[0]   # 実寸の(横, 高さ)→共通
     def shape(P, N): n = N * (.25, 1, .25); return body.sculpt(P, n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-9), m=dict(muscle=BUST))   # 前へ押す(横へ押すと前あきの端が重なる)
     F = lambda a, b, w, h: [((a[0] * s, *a[1:]), (b[0] * s, *b[1:]), w, h) for s in S2]
     # ---- 上着
     jf = F((.20, -.05, 1.40), (.15, -.10, 1.36), .013, .003) + F((.30, .05, 1.42), (.38, -.04, 1.43), .012, .003) + F((.42, .04, 1.46), (.48, -.05, 1.43), .010, .005) + F((.44, .04, 1.42), (.50, -.04, 1.40), .010, .004) + F((.46, -.04, 1.46), (.53, .04, 1.44), .010, .004) + F((.60, .04, 1.42), (.67, -.04, 1.44), .011, .003) + F((.04, -.11, 1.13), (.15, -.04, 1.16), .012, .0025) + F((.05, -.11, 1.10), (.14, -.05, 1.09), .011, .002) + F((.08, .11, 1.15), (.15, .05, 1.18), .013, .003) + F((.11, .11, 1.38), (.16, .09, 1.28), .015, .003)
-    hem_bones(arm); jk = C.garment("B_jacket", body.build(TORSO=JK, ARM=SV, front=VEE), suit, dict(T=(0, 13), A=(0, 14)), 3, lambda P, N: C.folds(shape(P, N), N, [(a, b, w, h * 1.7) for a, b, w, h in jf], 2., .0020)); bv = C.tree(jk); m.update(yoke=.012, skirt=.12); C.bind(C.thick(jk, .0018), arm, m); m.pop("yoke"); m.pop("skirt"); obs.append(jk)
+    hem_bones(arm); jk = C.garment("B_jacket", body.build(TORSO=JK, ARM=SV, front=VEE), suit, dict(T=(0, 13), A=(0, 14)), 3, lambda P, N: C.folds(shape(P, N), N, [(a, b, w, h * 1.7) for a, b, w, h in jf], 2., .0020)); bv = C.tree(jk)
+    # しわ: 梳毛のスーツは引っ張りが中心で、細かいしわは少ない。コートが当たる形は変えないよう、全部を形(シェイプキー)に入れ、外へは1.5mmまで。胸の前は静かに
+    on = lambda s: lambda P: rig.sm((P[:, 0] * s - .165) / .03); tk = lambda s: lambda P: (1 - rig.sm((np.abs(P[:, 0]) - .165) / .03)) * rig.sm(P[:, 0] * s / .03 + .5); J = []
+    for s, k in ((1, "L"), (-1, "R")):
+        J += [("elbow." + k, [("A", s, on(s), 41 + s, [("zig", 4, 1.57, .462, .85, .040, 13, .055, .0085, .0058), ("fan", 6, -1.57, .465, -145, -35, .025, .100, .0075, .0026), ("fan", 4, -1.57, .465, 40, 140, .025, .080, .0075, .0020)])], lambda P, s=s: .8 * rig.sm((P[:, 0] * s - .36) / .05) * rig.sm((P[:, 1] - .012) / .03)),
+              ("lift." + k, [("A", s, on(s), 43 + s, [("zig", 3, 0, .235, .75, .028, 8, .060, .0100, .0045)]), ("T", s, tk(s), 45 + s, [("fan", 5, 1.35, 1.345, -165, -100, .015, .130, .0095, .0034), ("fan", 6, 1.90, 1.345, -85, -5, .015, .140, .0095, .0034)])], None),
+              ("reach." + k, [("A", s, on(s), 47 + s, [("zig", 3, 1.40, .222, .60, .020, 12, .050, .0085, .0042)]), ("T", s, tk(s), 49 + s, [(5, 2.55, 1.345, .35, .050, 8, 10, .150, .0100, .0028)])], None)]
+    tw_ = lambda a, sd: [("T", 1, lambda P: (1 - rig.sm((np.abs(P[:, 0]) - .165) / .03)), sd, [(10, 0, 1.100, 3.14, .050, a, 10, .140, .0095, .0036)])]
+    C.rumple(jk, [*[("A", s, on(s), 11 + s, [(4, 1.50, .455, .9, .035, 12, 20, .070, .0080, .0026), (4, 0, .685, 3.1, .016, 0, 14, .075, .0070, .0022), (4, 2.9, .215, .8, .020, 62, 20, .080, .0085, .0026)]) for s in S2], *[("T", s, tk(s), 15 + s, [("fan", 5, .30, 1.144, -35, 35, .020, .120, .0085, .0026), ("fan", 3, 1.75, 1.100, 150, 210, .010, .090, .0085, .0020), (4, 1.95, 1.300, .25, .050, -62, 18, .085, .0085, .0024), (3, 2.7, 1.100, .5, .040, 0, 18, .120, .0100, .0020)]) for s in S2]],   # ひじ・そで口の上・わき / 留めたボタンから・腰のしぼり・背中の腰
+             quiet=lambda P: np.maximum(.85 * (P[:, 1] < -.02) * rig.sm((P[:, 2] - 1.185) / .02) * rig.sm((1.36 - P[:, 2]) / .02) * (np.abs(P[:, 0]) < .165), .8 * rig.sm((P[:, 2] - 1.41) / .03) * (np.abs(P[:, 0]) < .2)), big=.0008, keyed=True, cap=.0015,
+             pose=[*J, ("bend", [("T", s, tk(s), 51 + s, [("zig", 4, .80, 1.090, .75, .045, 9, .100, .0100, .0052)]) for s in S2], None), ("twist.L", tw_(32, 55), None), ("twist.R", tw_(-32, 56), None)])
+    m.update(yoke=.012, skirt=.12); C.bind(C.thick(jk, .0018), arm, m); m.pop("yoke"); m.pop("skirt"); obs.append(jk)
     def tx(x, z):
         lo, hi = 0., 1.55                                       # 横の位置 x になる角度
         for _ in range(14): t = (lo + hi) / 2; lo, hi = (t, hi) if C.wrap(bv, t, z)[0] < abs(x) else (lo, t)
         return math.copysign((lo + hi) / 2, x)
     at = lambda x, z, o=.0: C.wrap(bv, tx(x, z), z, o); R = lambda x, z: (lambda q: (float(q[0]), float(q[2])))(U(x, z)); tr_ = lambda x, z: (lambda q: (tx(*q), q[1]))(R(x, z))
+    def face(x, z, o):                                          # 正面から見た (x, z) を面に落とす。前あきの中では、いちばん近い端の奥行きにする
+        for k in range(60):
+            h, n, _, _ = bv.ray_cast(Vector((x + math.copysign(.002 * k, x), -1, z)), Vector((0, 1, 0)), 1.1)
+            if h is not None: break
+        h, n = np.array((x, h[1], z)), np.array(n); return h + n * (o if n[1] < 0 else -o)
     # 前の重なり(着る人の左が上)。端は下えりの合わせ目からすそへ
-    ov = [[at(a * (1 - u) + b * u, z, .0022) for u in np.linspace(0, 1, 12)] for z, a, b in zip(np.linspace(1.186, .868, 26), np.linspace(-.02, -.02, 26), np.interp(np.linspace(0, 1, 26), [0, .15, 1], [.040, .055, .062]))]; add(jk, C.fix(C.grid("B_overlap", np.array(ov)[:, ::-1], suit, .0016, 1)))
+    ov = [[at(a * (1 - u) + b * u, z, .0022 * min(1, 8 * u) - .0022 * max(0, 1 - 8 * u)) for u in np.linspace(0, 1, 12)] for z, a, b in [*((z_, -.02, b_) for z_, b_ in zip((1.214, 1.205, 1.196), (.006, .016, .028))), *zip(np.linspace(1.186, .868, 26), np.linspace(-.02, -.02, 26), np.interp(np.linspace(0, 1, 26), [0, .15, 1], [.040, .055, .062]))]]; add(jk, C.fix(C.grid("B_overlap", np.array(ov)[:, ::-1], suit, .0016, 1)))
     for s in S2:
-        # 下えり。s=-1(上になる側の下)は中心を少し越える
-        b0 = .046 if s > 0 else -.030; vs = np.linspace(0, 1, 18); z0, z1 = 1.180, 1.500; inn = lambda v: ((lambda w: (b0 - .006) * (1 - w) + (VEE(z0 + (z1 - z0) * v) + .001) * w)(float(rig.sm(v / .24))), z0 + (z1 - z0) * v); k = [0, .30, .62, .80, .84, 1]; outp = [(b0, 1.178), (.070, 1.262), (.108, 1.365), (.131, 1.432), (.122, 1.446), (.106, 1.487)]
+        # 下えり。s=-1(着る人の右)が上で、中心を越えて反対側のボタンまで斜めに下りる。s=+1 はその下へ入り、V字の下端のすき間をふさぐ
+        b0 = .046 if s > 0 else -.030; vs = np.linspace(0, 1, 18); z0, z1 = 1.180, 1.500; inn = lambda v: ((lambda w: (b0 - .006) * (1 - w) + (VEE(z0 + (z1 - z0) * v) + .002) * w)(float(rig.sm(v / .24))), z0 + (z1 - z0) * v); k = [0, .30, .62, .80, .84, 1]; outp = [(b0, 1.178), (.070, 1.262), (.108, 1.365), (.131, 1.432), (.122, 1.446), (.106, 1.487)]
         rows = []
         for v in vs:
-            a, b = np.array(inn(v)), np.array([np.interp(v, k, [p[i] for p in outp]) for i in (0, 1)]); rows.append([at(*((lambda q: (s * q[0], q[1]))(a * (1 - u) + b * u)), .0045 + .005 * math.sin(math.pi * min(1, u * 1.1)) * (1 - .6 * v)) for u in np.linspace(0, 1, 10)])
-        G = np.array(rows); add(jk, C.fix(C.grid(f"B_lapel{s}", G, suit, .0022, 2)))
+            a, b = np.array((float(np.interp(v, [0, .13, .19], [.026, .002, inn(.19)[0]])), inn(v)[1]) if s > 0 and v < .19 else inn(v)), np.array([np.interp(v, k, [p[i] for p in outp]) for i in (0, 1)]); rows.append([face(*((lambda q: (s * q[0], q[1]))(a * (1 - u) + b * u)), .0050 + .0035 * math.sin(math.pi * min(1, u * 1.1)) * (1 - .6 * v) + (.0038 * (1 - float(rig.sm((v - .12) / .28))) if s < 0 else 0.)) for u in np.linspace(0, 1, 10)])
+        G = np.array(rows); add(jk, C.fix(C.grid(f"B_lapel{s}", G[:, ::s], suit, .0022, 2)))
         for i, (x, z) in enumerate(((.101, 1.231), (.048, 1.144), (.048, 1.050))): p, n = C.wrap(bv, tr_(s * x, z)[0], R(x, z)[1], .0042 if x < .06 else .0016, full=True); add(jk, C.knob(f"B_b{s}{i}", p, n, .0112, .0042, btn), rigid=p)
         q = [tr_(s * x, z) for x, z in ((.080, 1.086), (.142, 1.084), (.144, 1.040), (.080, 1.042))]; add(jk, C.patch(f"B_flap{s}", bv, C.quad(*q, 10, 5), suit, .0022, .0020, .0015), C.tubes(f"B_jet{s}", [C.path(bv, [q[0], q[1]], 20, .0030)], .0022, suit))
         add(jk, C.tubes(f"B_seam{s}", [C.path(bv, [(tx(s * .150, 1.37), 1.37), (tx(s * .105, 1.27), 1.27), (tx(s * .090, 1.13), 1.13), (tx(s * .110, .88), .88)], 60, .0003), C.path(bv, [(s * 2.45, 1.40), (s * 2.60, 1.25), (s * 2.66, 1.10), (s * 2.55, .88)], 60, .0003), C.path(bv, [(-1.5, .22), (-1.6, .46), (-1.6, .71)], 60, .0003, "A", s)], .0007, th))
@@ -337,7 +353,13 @@ def build(arm, mf):
     for s in S2: pf += [((s * .03, -.10, .86), (s * .13, -.08, .83), .012, .003), ((s * .04, .09, .80), (s * .14, .07, .76), .013, .003), ((s * .05, .07, .50), (s * .14, .05, .46), .016, .003), ((s * .14, -.05, .55), (s * .10, -.08, .42), .016, .002), ((s * .15, .02, .30), (s * .12, .07, .18), .018, .003), ((s * .02, -.09, .87), (s * .09, -.11, .80), .012, .004), ((s * .03, .08, .47), (s * .14, .06, .50), .013, .004), ((s * .04, -.08, .53), (s * .13, -.07, .49), .013, .003)]
     def crease(P, N):                                           # 前後の折り目を形で立て、しわを股・ひざ・裾へ
         a = np.abs(P[:, 0]); c = .091 + .005 * np.clip((.45 - P[:, 2]) / .38, 0, 1); k = np.exp(-np.abs(a - c) / .013) * (rig.sm((-N[:, 1] - .6) / .3) * rig.sm((.88 - P[:, 2]) / .06) + .8 * rig.sm((N[:, 1] - .6) / .3) * rig.sm((.80 - P[:, 2]) / .08)); return C.folds(P, N, [(a_, b, w, h * 1.7) for a_, b, w, h in pf], 6., .0030) + N * (.0055 * k)[:, None]
-    pt = C.garment("B_slacks", body.build(TORSO=PT, LEG=PL), tr, dict(T=(0, 3), C=(0, 0), L=(0, 16)), 3, crease); pb = C.tree(pt); C.bind(C.thick(pt, .0016), arm, m); obs.append(pt)
+    pt = C.garment("B_slacks", body.build(TORSO=PT, LEG=PL), tr, dict(T=(0, 3), C=(0, 0), L=(0, 16)), 3, crease); pb = C.tree(pt); J = []
+    for s, k in ((1, "L"), (-1, "R")):
+        lg = lambda P, s=s: rig.sm(P[:, 0] * s / .012) * rig.sm((.885 - P[:, 2]) / .03)
+        J += [("knee." + k, [("L", s, lg, 61 + s, [("zig", 5, 3.14, .505, .95, .045, 12, .085, .0095, .0060), ("fan", 6, 0, .525, 40, 140, .025, .130, .0085, .0028), ("fan", 3, 0, .470, -130, -50, .025, .100, .0085, .0020)])], None),
+              ("hip." + k, [("L", s, lg, 63 + s, [("zig", 4, -.10, .850, .80, .032, 8, .095, .0105, .0058), ("fan", 5, .1, .610, 60, 125, .020, .160, .0095, .0026)])], lambda P, s=s: .8 * rig.sm((P[:, 0] * s) / .01) * rig.sm((P[:, 1] - .015) / .04) * rig.sm((P[:, 2] - .55) / .05))]
+    C.rumple(pt, [("L", s, lambda P, s=s: rig.sm(P[:, 0] * s / .012) * rig.sm((.885 - P[:, 2]) / .03), 21 + s, [("fan", 4, -1.25, .838, -70, 0, .020, .120, .0095, .0026), ("fan", 4, -2.0, .835, -175, -110, .020, .120, .0095, .0026), (4, 3.14, .500, .9, .035, 0, 16, .100, .0095, .0026), (4, 0, .130, 3.1, .030, 0, 18, .110, .0100, .0030)]) for s in S2], big=.0008, keyed=True, cap=.0015, pose=J)   # 股から・ひざ裏・すその折れ
+    C.bind(C.thick(pt, .0016), arm, m); obs.append(pt)
     pa = [C.tubes("B_crease", [C.path(pb, [(0, .84), (0, .5), (0, .072)], 70, .0006, "L", s) for s in S2] + [C.path(pb, [(math.pi, .74), (math.pi, .4), (math.pi, .072)], 60, .0004, "L", s) for s in S2], .0011, tr), C.tubes("B_side", [C.path(pb, [(1.62, .86), (1.60, .5), (1.58, .072)], 60, .0003, "L", s) for s in S2], .0007, th)]; add(pt, *pa); lift = {pt.name, *(o.name for o in pa)}
     # ---- パンプス(履き口で切る)・ヒール・ストッキング
     so = C.garment("B_pumps", body.build(LEG=body_f.LEG[:15] + [(.135, .092, .0365, -.016, .054), (.100, .092, .0385, -.020, .0575)], FOOT=SF, floor=.0016, toe_tip=(.0980, -.246, .011)), shoe, dict(L=(16, 16), F=(0, 6)), 4); import bmesh; bm = bmesh.new(); bm.from_mesh(so.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z > TOPL(v.co.y)], context="VERTS")
@@ -354,7 +376,7 @@ def build(arm, mf):
     gl = C.body_part("B_gloves", m, glove, lambda P: abs(P[:, 0]) > .700); C.setco(gl, C.co(gl) + C.nrm(gl) * .0012); C.thick(gl, .0012); rig.skin(gl, arm, m); obs.append(gl); gt = C.tree(gl)
     gr = C.tubes("B_gloveribs", [[np.array(gt.ray_cast(Vector((s * x, y0 + (x - .77) * sp, 1.60)), Vector((0, 0, -1)), .4)[0] or (s * x, y0, 1.455)) + (0, 0, .0006) for x in np.linspace(.772, .808, 12)] for s in S2 for y0, sp in ((-.014, -.12), (.001, 0), (.016, .12))], .0009, glove); rig.skin(gr, arm, m); obs.append(gr)
     sk = C.body_part("B_body", m, C.skin_mat((206, 172, 154)), lambda P: (P[:, 2] > 1.492) & (abs(P[:, 0]) < .09)); sk.data.color_attributes.new("tint", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.zeros(4 * len(sk.data.vertices), "f4")); rig.skin(sk, arm, m); obs.append(sk)
-    for o in obs: C.setco(o, (flat if o.name in lift else warp)(C.co(o)))
+    C.flex(obs, arm, lambda o: flat if o.name in lift else warp)
     # ---- コート(ここから実寸)
     bones(arm); nu, rowsv = 56, np.concatenate([np.linspace(-.2, 0, 15)[:-1], np.linspace(0, 1, 60)]); us = np.concatenate([np.linspace(0, 1, nu + 1), np.linspace(1, 0, nu + 1)[1:]]); ss = np.array([1] * (nu + 1) + [-1] * nu)
     G = np.array([[coat(u, v, s) for u, s in zip(us, ss)] for v in rowsv])
