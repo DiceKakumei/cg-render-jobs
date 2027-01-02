@@ -329,7 +329,7 @@ D = {  # k=決めコマ(カット内の秒)
  "c28": dict(k=1.5, A=P("c28", 0, (-40.1, -14.9, .37), 0), cam=fixed(lambda c, u: ((-39., -15.2, 1.8), CH["A"].at("chest"), 50)), fx=e28),
  "c29": dict(k=1.8, cam=((10, -2.6, 1.7), (-30, 1, 4.5), 54)),
  "c30": dict(k=2., A=P("c30", 0, yaw=90, tilt=(0, -55), path=lambda u: (-25 + 3.2 * u, -11.9, 2 + 8.1 * u)), cam=lambda c, u: ((-9, -2.5, 1.6), (-24.6 + 3.2 * u, -11.9, 3.2 + 8.1 * u), 17), fx=e30),
- "c31": dict(k=2.2, A=P("c31", 0, RF, 137), cam=((-8.6, -10.2, 38.3), (-13.8, -14.8, 35.3), 42), fx=lambda E: shots(E, (0, 2, .1), (3, -2, .1), W=1200, p=(12, 12, 40))),
+ "c31": dict(k=2.2, A=P("c31", 0, RF, 137), cam=((-8.3, -16.4, 36.6), (-14, -13.9, 35.7), 40), fx=lambda E: shots(E, (0, 2, .1), (3, -2, .1), W=1200, p=(12, 12, 40))),
  "c32": dict(k=1.3, B=P("c12", 0, yaw=-49, path=lambda u: (3, 8, -1.5 * sm(u, .6, 3.2)), mic="L"), cam=((-2.4, 1.2, 1.5), (3.1, 8.2, 1.), 36), fx=e32),
  "c33": dict(k=1.4, cam=((6, 4, 26), (6, 6.8, 0), 42), fx=e33),
  "c34": dict(k=1.3, B=P("c34", 0, yaw=-49, path=lambda u: (9.5, 5.5, -1.7 * (1 - sm(u, .1, 1.)))), cam=rel("B", 12, 2.3, 1.), fx=e34),
@@ -462,7 +462,7 @@ n1 = set(bpy.data.objects); mic_stand.build(1.40); MIC, MICTOP, MICFLOOR = (bpy.
 RED = bpy.data.objects.new("RED", bpy.data.lights.new("RED", "POINT")); sc.collection.objects.link(RED); RED.data.color = (1, .05, .04); RED.data.shadow_soft_size = .1
 CH = {w: Char(w) for w in "AB"}; fx = X.Stage(); LIT = bpy.data.collections.new("LIT"); [LIT.objects.link(o) for o in {*CH["A"].all, *CH["B"].all, *MICS}]; KEYS = {"A": [], "B": []}
 for w in "AB":
-    L_ = bpy.data.collections.new("LIT_" + w); [L_.objects.link(o) for o in [*CH[w].all, *(MICS if w == "B" else ())] if not o.name.startswith(("B_pump", "B_heel"))]      # 黒いパンプスのつやに縁の光が映ると、真っ白な靴に見える
+    L_ = bpy.data.collections.new("LIT_" + w); [L_.objects.link(o) for o in [*CH[w].all, *(MICS if w == "B" else ())] if not o.name.startswith(("B_pump", "B_heel", "B_stocking"))]      # 足の甲に縁の光が当たると、白い靴に見える
     for n, col in (("KEY_" + w, (1, .93, .85)), ("RIM_" + w, (.72, .84, 1))): o = bpy.data.objects.new(n, bpy.data.lights.new(n, "AREA")); o.data.color = col; o.light_linking.receiver_collection = L_; o.visible_camera = False; sc.collection.objects.link(o); KEYS[w].append(o)
 _c = lambda P: [(-x, y) for x, y in reversed(P)]; _h = [(.15, 2.62), (.34, 2.74), (.47, 2.94), (.50, 3.16), (.42, 3.46), (.78, 3.14), (.72, 2.74), (.48, 2.50), (.20, 2.42)]; _t = [(.50, 2.90), (.78, 3.04), (.98, 3.28), (.94, 2.90), (.62, 2.66)]      # 影の型紙(角・枝角・頭・肩)。壁(y=13)に7倍・ゆがみなしで映る位置へ、光からの距離を1/5に縮めて置く
 V_, F_ = [], []

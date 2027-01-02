@@ -16,11 +16,19 @@ for l in F.fx.L:      # 灯り→胸を通って地面までの線で、最初�
     print(flush=True)
 bpy.ops.mesh.primitive_cube_add(size=1, location=(3, 2, .5)); cube = bpy.context.object
 def shot(n): F.render(F.out / f"{n}.png"); print("& 描いた", n, flush=True)
-shot("1_kihon")
-F.HORN.light_linking.blocker_collection = None; shot("2_horn_blocker_nashi")
-bpy.data.objects.remove(F.HORN); shot("3_horn_nashi")
-sc.cycles.use_light_tree = False; shot("4_light_tree_nashi"); sc.cycles.use_light_tree = True
-sc.render.use_persistent_data = False; shot("5_persistent_nashi")
-for o in list(bpy.data.objects):
-    if o.type == "LIGHT" and o not in F.fx.L: o.hide_render = True
-shot("6_kouka_no_akari_dake")
+c = sc.cycles; L = [l for l in F.fx.L if not l.hide_render]
+c.use_denoising = False; shot("1_16kai_noise_nokosu"); c.use_denoising = True
+c.samples = 128; c.adaptive_threshold = .01; shot("2_128kai")
+c.samples = 16; c.adaptive_threshold = .03
+for l in L: l.data.energy *= 6
+sc.view_settings.exposure -= 2.2; shot("3_akari_6bai_16kai"); sc.view_settings.exposure += 2.2
+for l in L: l.data.energy /= 6
+for o in bpy.data.objects:      # 灯り1つだけ、ほかの発光する面も全部消す
+    if o.type == "LIGHT" and o is not L[0]: o.hide_render = True
+for m in bpy.data.materials:
+    for n in (m.node_tree.nodes if m.node_tree else ()):
+        if n.type == "EMISSION": n.inputs["Strength"].default_value = 0.
+m = [o for o in bpy.data.objects if o.name.startswith("ROAD") and o.type == "MESH"]; print("& 道", [(o.name, [x and x.name for x in o.data.materials]) for o in m[:3]], flush=True)
+L[0].data.energy *= 6; shot("4_hitotsu_dake")
+for o in m: o.data.materials.clear(); o.data.materials.append(None)
+shot("5_michi_no_zaishitsu_nashi")
