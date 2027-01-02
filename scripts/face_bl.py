@@ -17,8 +17,10 @@ def skin_mat(col, hgt, oil=1.):
     wr = N("TexNoise", {"Vector": N("Mapping", {"Vector": co, "Scale": (1., .25, .12)}).outputs[0], "Scale": 900., "Detail": 3.}).outputs[0]; fine = mth("ADD", mth("MULTIPLY", mth("SMOOTH_MIN", por, .55, .2), mth("SUBTRACT", 1., mth("MULTIPLY", lip, .9))), mth("ADD", mth("MULTIPLY", n2, .55), mth("MULTIPLY", mth("MULTIPLY", wr, lip), 1.6)))
     c = mix(1., c, mix(n1, (.86, .80, .78, 1), (1.16, 1.20, 1.20, 1)), "MULTIPLY"); big = N("Bump", {"Height": mix(tex, (.5, .5, .5, 1), img(hgt, True)), "Strength": 1., "Distance": .002}).outputs[0]; bm = lambda s: N("Bump", {"Height": fine, "Strength": s, "Distance": .00013 + .00009 * oil, "Normal": big}).outputs[0]
     ro = lambda k: mth("MULTIPLY", mth("SUBTRACT", mth("ADD", .47, mth("MULTIPLY", mth("SUBTRACT", n1, .5), .12)), mth("ADD", mth("MULTIPLY", lip, .12), mth("MULTIPLY", inn, .25))), k)
-    b = N("BsdfPrincipled", {"Base Color": c, "Roughness": ro(1.35 - .20 * oil), "Normal": bm(.35 + .45 * oil), "Subsurface Weight": 1., "Subsurface Radius": (1., .56, .355), "Subsurface Scale": .0016 - .0004 * oil, "IOR": 1.4, "Specular IOR Level": .32 + .08 * oil}, subsurface_method="RANDOM_WALK_SKIN")
-    b.inputs["Coat Weight"].default_value = .25 + .05 * oil; b.inputs["Coat IOR"].default_value = 1.4; t.links.new(ro(.80 - .03 * oil), b.inputs["Coat Roughness"]); t.links.new(bm(1. + .2 * oil), b.inputs["Coat Normal"]); t.links.new(b.outputs[0], out.inputs[0]); return m
+    xyz = N("SeparateXYZ", {0: co}).outputs; rng = lambda v, a, b_: N("MapRange", {0: v, 1: a, 2: b_, 3: 0., 4: 1.}).outputs[0]; ax = mth("ABSOLUTE", xyz[0])        # 眉尻の上と、えりの中の首は、横の光で白く光るので、つやを抑える
+    dry = mth("MAXIMUM", mth("MULTIPLY", rng(ax, .038, .046), mth("MULTIPLY", rng(xyz[2], 1.688, 1.698), rng(xyz[2], 1.728, 1.714))), mth("MULTIPLY", rng(ax, .024, .040), rng(xyz[2], 1.600, 1.575))); wet = lambda k, q: mth("MULTIPLY", mth("SUBTRACT", 1., mth("MULTIPLY", dry, k)), q)
+    b = N("BsdfPrincipled", {"Base Color": c, "Roughness": ro(1.35 - .20 * oil), "Normal": bm(.35 + .45 * oil), "Subsurface Weight": 1., "Subsurface Radius": (1., .56, .355), "Subsurface Scale": .0016 - .0004 * oil, "IOR": 1.4, "Specular IOR Level": wet(.65, .32 + .08 * oil)}, subsurface_method="RANDOM_WALK_SKIN")
+    t.links.new(wet(.9, .25 + .05 * oil), b.inputs["Coat Weight"]); b.inputs["Coat IOR"].default_value = 1.4; t.links.new(ro(.80 - .03 * oil), b.inputs["Coat Roughness"]); t.links.new(bm(1. + .2 * oil), b.inputs["Coat Normal"]); t.links.new(b.outputs[0], out.inputs[0]); return m
 
 
 def tear_mat():
@@ -65,12 +67,14 @@ def build(who, lk, base="base", seed=3, rest=None):
     u, w = np.meshgrid(np.linspace(.05, np.pi - .05, 10), np.arange(14) / 14 * 2 * np.pi, indexing="ij"); ps = []
     for i, r_, sx in ((0, (.0032, .0028, .0024), 1),): a, q = M.patch(np.stack([np.sin(u) * np.cos(w), -np.cos(u), np.sin(u) * np.sin(w)], -1) * r_ + V[E[i]] + (sx * .0018, .0040, 0)); ps.append((a, [j[::-1] for j in q]))
     O["caruncle"] = mesh("caruncle", *M.mirror(*M.join(ps)), plain("caruncle", (.52, .19, .16), .22))
-    def conj(P):                                                            # 結膜: まぶたの縁から眼球の奥へ張る膜。目尻・目頭のすき間をふさぐ
-        out = []
+    def conj(P):                                                            # 結膜: 上下のまぶたの縁の間に張る1枚の膜。白目の端(中心から11.2mm)で眼球の下へもぐり、瞳の前には出ない
+        out = []; R, hc = .0122, .0112; ss = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1)); s = np.linspace(0, 32, 129); i = s.astype(int).clip(0, 31); t = np.linspace(0, 1, 13)[None, :, None]
         for X in (P, P[L] * (-1, 1, 1)):
-            r0 = X[E]; w_ = np.clip(abs(r0[:, :1] - c[0]) / .013, 0, 1) ** 4; r0 = r0 + (0, 1, 0) * (.0012 - .0009 * w_); mid = (c[0], c[1] - .004, c[2]); r1 = r0 + (np.array(mid) - r0) * (.40, 0, .40) + (0, .0030, 0); r2 = np.tile(mid, (64, 1)); v = np.concatenate([r0, (r0 + r1) / 2, r1, r2]); h2 = ((v[:, [0, 2]] - (c[0], c[2])) ** 2).sum(1); v[:, 1] = np.maximum(v[:, 1], np.where(h2 < .0119 ** 2, c[1] + .0005 - np.sqrt(np.maximum(.0122 ** 2 - h2, 0)), -9)); f = [(a * 64 + j, a * 64 + (j + 1) % 64, a * 64 + 64 + (j + 1) % 64, a * 64 + 64 + j) for a in (0, 1, 2) for j in range(64)]; out.append((v, f) if X is P else (v * (-1, 1, 1), [q[::-1] for q in f]))
+            r0 = X[E]; e = [(r0[a] * (1 - s + i)[:, None] + r0[b] * (s - i)[:, None])[:, None] for a, b in ((i, i + 1), (-i % 64, -(i + 1) % 64))]; v = (e[0] * (1 - t) + e[1] * t).reshape(-1, 3); h = np.hypot(v[:, 0] - c[0], v[:, 2] - c[2])
+            b = c[1] + .0005 - np.sqrt(R ** 2 - np.minimum(h, hc) ** 2) + .006 * ss((.0080 - h) / .0012) - 1.5 * np.maximum(h - hc, 0); d = b - v[:, 1] - .0004; v[:, 1] += .0004 + (d + np.sqrt(d * d + .0003 ** 2)) / 2
+            f = [(k * 13 + j, k * 13 + j + 1, k * 13 + j + 14, k * 13 + j + 13) for k in range(128) for j in range(12)]; out.append((v, f) if X is P else (v * (-1, 1, 1), [q[::-1] for q in f]))
         return M.join(out)
-    O["conj"] = mesh("conj", *conj(V[:n]), plain("conj", (.46, .24, .21), .25)); keyed(O["conj"], lambda k: conj(V[:n] + keys[k])[0])
+    O["conj"] = mesh("conj", *conj(V[:n]), plain("conj", (.46, .24, .21), .40)); keyed(O["conj"], lambda k: conj(V[:n] + keys[k])[0])
     mt = {"teeth": plain("teeth", (.76, .68, .57), .45, .5), "gum": plain("gum", (.42, .09, .08), .25), "tongue": plain("tongue", (.60, .21, .19), .35, .5, .5)}; seam = V[int(D["mouth_ring"][0])]; T0 = M.teeth(True)[0][0]; off = np.array((0, seam[1] + .0035 - T0[:, 1].min(), seam[2] - .0004 - T0[:, 2].min()))
     parts = [(f"{a}_{'du'[up]}", p, a, up) for up in (True, False) for a, p in zip(("teeth", "gum"), M.teeth(up))] + [("tongue", M.tongue(), "tongue", False)]
     for nm, (v, f), k, up in parts:
