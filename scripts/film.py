@@ -4,7 +4,7 @@ part: c01 (決めコマ) / c01@1.5 (カット内の秒) / 「+」でつなぐ / 
 import bpy, bmesh, json, math, re, sys, time, pathlib
 import numpy as np
 from mathutils import Matrix, Vector, Quaternion
-H = pathlib.Path(__file__).parent; sys.path[:0] = [str(H)]; import ab_city as ab, fx_lib as X, ai_motion as AM, cg_retarget as T, cg_hands as HA, body, rig, cloth_a, cloth_bf, sew, head_a, head_b, head_bl, face_bl, mic_stand
+H = pathlib.Path(__file__).parent; sys.path[:0] = [str(H)]; import ab_city as ab, fx_lib as X, ai_motion as AM, cg_retarget as T, cg_hands as HA, body, rig, cloth_a, cloth_bf, sew, head_a, head_bl, face_bl, mic_stand
 PART, *opt = sys.argv[sys.argv.index("--") + 1:]; RW = int(opt[0]) if opt else 640; SP = int(opt[1]) if len(opt) > 1 else 12
 SEC = [4, 3, 4, 3, 4, 3, 4, 4, 3, 3, 4, 3, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 4, 2, 3, 4, 4, 2, 3, 4, 5, 4, 3, 2, 3, 5, 2, 2, 4, 3, 4, 5, 4, 4, 2, 3, 4, 2, 4, 4, 3, 4, 3, 4, 3, 4, 4, 5, 4, 4, 6, 4, 2, 4, 5, 4, 5, 3, 5, 3, 3, 3, 3, 4, 4, 4, 3, 2, 4, 4, 4, 3, 3, 3, 5]
 IDS = [f"c{i + 1:02d}" for i in range(85)]; START = dict(zip(IDS, np.cumsum([0] + SEC).tolist())); assert sum(SEC) == 300
@@ -15,35 +15,52 @@ CURL = dict(fist=(75, 95, 55), grip=(52, 64, 46))
 
 class Char:
     def __init__(s, who):
-        K, HM = (cloth_a, head_a) if who == "A" else (cloth_bf, head_b); m = getattr(K, "base", body.build)(); s.who, s.K = who, K; s.arm = a = rig.armature(m, who); s.obs = K.build(a, m); O = s.O = face_bl.build(who, HM.LOOK, rest=getattr(HM, "REST", {}))
-        G, g = HM.strands(O["_h"]); O["hair"] = head_bl.curves("hair_" + who, G, g, head_bl.hair_mat("hair_" + who, *getattr(HM, "HAIR", ((.011, .010, .011), (.72, .43, .17)))))
-        if hasattr(HM, "extra"): HM.extra(O)
-        nk = [o for o in s.obs if o.type == "MESH" and "head" in o.vertex_groups and max(v.co.z for v in o.data.vertices) > 1.585 and "coat" not in o.name and "collar" not in o.name]; s.fit = s.neck(O, a, m, nk); print(who, "首をつなぐ相手", [o.name for o in nk], flush=True)
-        s.all = [o for o in [*[o for o in s.obs if o.name != "B_body"], *[v for k, v in O.items() if not k.startswith("_")]] if o.type != "ARMATURE"]; s.R = T.Rig(a); s.S = a.scale[0]; s.st = {}; s.clips = {}; s.skin = [o for o in s.obs if o.type == "MESH" and len(o.data.vertices) > 2000]; a.hide_render = True; a.rotation_mode = "XYZ"
+        K, HM = (cloth_a, head_a) if who == "A" else (cloth_bf, None); m = getattr(K, "base", body.build)(); s.who, s.K = who, K; s.arm = a = rig.armature(m, who); s.obs = K.build(a, m); O = s.O = {}
+        if who == "A": O.update(face_bl.build(who, HM.LOOK, rest=getattr(HM, "REST", {}))); G, g = HM.strands(O["_h"]); O["hair"] = head_bl.curves("hair_" + who, G, g, head_bl.hair_mat("hair_" + who, *getattr(HM, "HAIR", ((.011, .010, .011), (.72, .43, .17)))))
+        s.fit = s.neck(O, a, m)
+        s.all = [o for o in [*s.obs, *[v for k, v in O.items() if not k.startswith("_")]] if o.type != "ARMATURE"]; s.R = T.Rig(a); s.S = a.scale[0]; s.st = {}; s.clips = {}; s.skin = [o for o in s.obs if o.type == "MESH" and len(o.data.vertices) > 2000]; a.hide_render = True; a.rotation_mode = "XYZ"
         me = bpy.data.meshes.new("horn"); V, F, _ = X.join([X.horn((x, -.01, 1.77), (0, 0, 1), (x * 12, 0, .1), .34) for x in (-.05, .05)]); me.from_pydata(V.tolist(), [], F); s.horn = h = bpy.data.objects.new("horn_" + who, me); bpy.context.scene.collection.objects.link(h); h.parent, h.parent_type, h.parent_bone = a, "BONE", "head"; b = a.data.bones["head"]
         h.matrix_parent_inverse = (a.matrix_world @ b.matrix_local @ Matrix.Translation((0, b.length, 0))).inverted() @ s.fit; h.visible_camera = h.visible_glossy = h.visible_diffuse = False; h.hide_render = True      # 落ちる影にだけ出る角
 
-    def neck(s, O, a, m, nk):
-        """頭(首の下の縁 z=1.540)をつなぐ。Aは体の首をそこで切って重みも合わせる。Bは女性の体へ縮めて下ろす(継ぎ目はシャツのえりの中)"""
-        if s.who == "A":
-            o = nk[0]; bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z > 1.5405 and abs(v.co.x) < .115], context="VERTS"); bm.to_mesh(o.data); bm.free(); n = len(o.data.vertices); o.data.materials.append(O["head"].data.materials[0])
-            for k, c in (("col", O["_h"]["skin"]), ("zone", (0, 0, 0))): o.data.attributes.new(k, "FLOAT_COLOR", "POINT").data.foreach_set("color", np.tile((*c, 1), n).astype("f4"))
-            for f in o.data.polygons:
-                if abs(f.center.x) < .115: f.material_index = len(o.data.materials) - 1
-            V = np.array([v.co for v in o.data.vertices]); Hv = np.array([v.co for v in O["head"].data.vertices]); E = Hv[Hv[:, 2] < Hv[:, 2].min() + .006]; z = V[:, 2]; i = np.nonzero((z > 1.495) & (abs(V[:, 0]) < .09))[0]; T = V[(z > 1.532) & (abs(V[:, 0]) < .09)]; e = E[:, :2].mean(0)
-            def ring(Q): q = Q[:, :2] - e; h = np.arctan2(q[:, 1], q[:, 0]); k = np.argsort(h); return lambda x: np.interp(x, h[k], np.hypot(*q.T)[k], period=2 * np.pi)
-            q = V[i, :2] - e; h = np.arctan2(q[:, 1], q[:, 0]); g = 1 + (np.clip(ring(E)(h) / ring(T)(h), .8, 1.2) - 1) * X.sm((z[i] - 1.495) / .04); print("首の輪 頭/体の半径", round(float(g.min()), 3), round(float(g.max()), 3), "点", len(i), len(E), len(T), flush=True)      # 体の首の上4cmを、頭の縁の太さへ寄せる(見上げると段差が見えるため)
-            for j, v in zip(i, e + q * g[:, None]): o.data.vertices[j].co.xy = v
-            head_bl.attach(O, a, m, o); return Matrix()
-        for o in s.obs: o.name == "B_body" and setattr(o, "hide_render", True)
-        V = O["_h"]["V"]; e = V[V[:, 2] < V[:, 2].min() + .002]; c0 = (e.min(0) + e.max(0)) / 2; c0[2] = 1.54; c1 = m["warp"](np.array([(0, .0035, 1.54)]))[0]; print("首 体", c1.round(4), "頭", c0.round(4)); X_ = Matrix.Translation(c1) @ Matrix.Scale(.923, 4) @ Matrix.Translation(-c0)
-        head_bl.attach(O, a, body.build()); O["head"].data.transform(X_, shape_keys=True)
-        for n, o in O.items():
-            if not n.startswith("_") and o is not O["head"] and o.parent_type == "BONE": o.matrix_parent_inverse = o.matrix_parent_inverse @ X_
-        return X_
+    def neck(s, O, a, m):
+        """A=頭の面を、えりの中(z=1.42)まで延ばして1枚にする(別々の面を突き合わせると、色と曲がり方がずれて継ぎ目が見える)。B=頭は無い。首はえりの縁の少し下で切り、中は真っ黒"""
+        o = bpy.data.objects[s.who + "_body"]
+        if s.who == "B":
+            k = np.array([v.co for v in bpy.data.objects["B_scollar"].data.vertices]); c = (k.min(0) + k.max(0)) / 2; an = lambda q: np.arctan2(q[:, 1] - c[1], q[:, 0] - c[0]); ka = an(k); V = np.array([v.co for v in o.data.vertices])
+            top = np.array([k[abs((ka - h + np.pi) % (2 * np.pi) - np.pi) < .12, 2].max() for h in an(V)]); bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.verts[i] for i in np.nonzero(V[:, 2] > top - .012)[0]], context="VERTS")
+            z = np.median([v.co.z for v in bm.verts]); n = len(bm.faces); bmesh.ops.triangle_fill(bm, edges=[e for e in bm.edges if e.is_boundary and e.verts[0].co.z > z], use_beauty=True); assert len(bm.faces) > n; bm.to_mesh(o.data); bm.free(); print("Bの首 切った高さ", (top - .012).min().round(3), (top - .012).max().round(3), flush=True)
+            o.data.materials.clear(); o.data.materials.append(head_bl.plain("void", (0, 0, 0), 1., 0.)); next(q for q in o.data.materials[0].node_tree.nodes if q.type == "BSDF_PRINCIPLED").inputs["Specular IOR Level"].default_value = 0.
+            return Matrix.Translation(m["warp"](np.array([(0, .0035, 1.54)]))[0]) @ Matrix.Scale(.923, 4) @ Matrix.Translation((0, -.005, -1.54))      # 影にだけ出る角の位置
+        from mathutils.bvhtree import BVHTree
+        from mathutils.kdtree import KDTree
+        bm = bmesh.new(); bm.from_mesh(o.data); tree = BVHTree.FromBMesh(bm); bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z > 1.5405 and abs(v.co.x) < .3], context="VERTS"); bm.to_mesh(o.data); bm.free()
+        hd = O["head"]; bm = bmesh.new(); bm.from_mesh(hd.data); sk = list(bm.verts)[-384:]; assert max(v.co.z for v in sk) < 1.5405; bmesh.ops.delete(bm, geom=sk, context="VERTS")      # 継ぎ目をかくす帯は要らなくなる
+        E = [v for v in bm.verts if v.is_boundary and v.co.z < 1.5405]; assert len(E) == 128, len(E); c = sum((v.co for v in E), Vector()) / 128; E.sort(key=lambda v: math.atan2(v.co.y - c.y, v.co.x - c.x)); K = A_([v.co for v in E]); u = (K - A_(c)) * (1, 1, 0); r0 = np.hypot(*u.T[:2]); u /= r0[:, None]
+        def ring(z, old): h = [tree.ray_cast(Vector((c.x, c.y, z)), Vector(q), .11)[3] for q in u]; return A_([b if a is None else a for a, b in zip(h, old)])
+        rb = ring(1.535, r0); k = r0 / rb; print("首の輪 頭/体の半径", k.min().round(3), k.max().round(3), flush=True); Z = np.linspace(1.534, 1.420, 20); Q = [K]; r = rb
+        for z in Z: r = ring(z, r); Q.append(A_((c.x, c.y, 0)) + u * (r * (1 + (k - 1) * sm(z, 1.485, 1.54)))[:, None] + (0, 0, z))
+        Q = np.stack(Q)
+        for _ in range(4): Q[1:-1] = .25 * Q[:-2] + .5 * Q[1:-1] + .25 * Q[2:]
+        cl, zn = (bm.verts.layers.float_color[n] for n in ("col", "zone")); SH = bm.verts.layers.shape.values(); C0 = A_([v[cl] for v in E]); C1 = C0.mean(0); rows = [E]
+        for v in bm.verts:
+            if v.co.z < 1.565: q = v[zn].copy(); q[2] *= sm(v.co.z, 1.54, 1.562); v[zn] = q      # 写真の肌から1色の肌へ、ふちの上2cmで移す
+        for i, q in enumerate(Q[1:]):
+            rows.append([bm.verts.new(p) for p in q])
+            for v, a_ in zip(rows[-1], C0 + (C1 - C0) * min(1, i / 6)):
+                v[cl] = a_; v[zn] = (0, 0, 0, 1)
+                for l in SH: v[l] = v.co
+        for a_, b in zip(rows, rows[1:]):
+            for i in range(128): f = bm.faces.new((a_[i - 1], b[i - 1], b[i], a_[i])); f.smooth = True
+        bm.verts.index_update(); ri, pi = [v.index for v in E], A_([[v.index for v in w] for w in rows[1:]]).astype(int); bm.to_mesh(hd.data); bm.free(); hd.data.update(); head_bl.attach(O, a, m, o)
+        kd = KDTree(len(o.data.vertices)); [kd.insert(v.co, v.index) for v in o.data.vertices]; kd.balance(); gn = lambda ob, i: {ob.vertex_groups[g.group].name: g.weight for g in ob.data.vertices[i].groups}; RW_ = [gn(hd, i) for i in ri]
+        for w, z in zip(pi, Z):
+            f = sm(z, 1.49, 1.54)
+            for i, e in zip(w, RW_):
+                i = int(i); b = gn(o, kd.find(hd.data.vertices[i].co)[1]); [g.remove([i]) for g in hd.vertex_groups]
+                for n in {*b, *e}: (hd.vertex_groups.get(n) or hd.vertex_groups.new(name=n)).add([i], b.get(n, 0) * (1 - f) + e.get(n, 0) * f, "REPLACE")
+        bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if abs(v.co.x) < .3], context="VERTS"); bm.to_mesh(o.data); bm.free(); return Matrix()
 
-    def show(s, on): [setattr(o, "hide_render", not on) for o in s.all]; s.horn.hide_render = True; s.O.get("monocle_lens_crack") and s.crack(False, on)
-    def crack(s, c, on=True): s.O["monocle_lens"].hide_render = c or not on; s.O["monocle_lens_crack"].hide_render = not (c and on)
+    def show(s, on): [setattr(o, "hide_render", not on) for o in s.all]; s.horn.hide_render = True
 
     def pose(s, u, t, clip, t0=0., at=(0, 0), yaw=0., mic=None, face=None, hd=0., path=None, tilt=(0, 0), ride=None, fist="", hold=None, still=True, level=None, raw=False, **_):
         """clip=picks.json のキー、t0=カットの頭で動きの何秒目か、at=そのときの立ち位置、path(u)=位置の上書き、hold=その秒で動きを止める、ride(t)=乗っている物の動き、hd=動き自体の向きのずれ"""
@@ -375,7 +392,6 @@ def frame(c, u):
             if w == "B": s.coat(c, *((0., SEC[IDS.index(c)]) if mov else (u, u)), t, d[w])
             s.pose(u, t, **d[w])
     b = d.get("B"); [setattr(o, "hide_render", not (b and b.get("mic"))) for o in MICS]
-    if b: CH["B"].crack(START[c] >= 153)
     if not move and not CAMS.get(c): CAMS[c] = clear(c, d, *(cm(d, u) if callable(cm) else cm))
     look(*(cm(d, u) if move else CAMS[c])); fill(d, t); E = Fx(u, t, CH["A"], CH["B"]); d.get("fx", lambda E: 0)(E)
     if c in ("c83", "c84", "c85"): E.L.append(((-2, -7, 9), 4000, 2.))      # がれきが黒くつぶれないだけの弱い光
