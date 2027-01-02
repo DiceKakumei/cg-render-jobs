@@ -260,7 +260,7 @@ def bake(arm, core, names, poses, start, f0=1, path=None, run=24, quality=8, wid
     s0 = {n: (poses[0][n][0], q) for n, (l, q) in start.items()}; cols = outer(names, arm)
     follow = follow or (lambda: None); blend(arm, s0, s0, 1.); follow(); bpy.context.view_layer.update(); report(f"{core.name} 始まり", inside(ev(core), cols))
     if wide: clear(core, cols); report(f"{core.name} 直した始まり", inside(ev(core), cols))
-    c, s, q = cloth(core, core["fab"], 1, run + len(poses), quality); s.rest_shape_key = core.data.shape_keys.key_blocks["rest"]; s.pin_stiffness = 8.; s.bending_damping = 5.; q.use_self_collision = True; q.self_distance_min = .004; q.vertex_group_self_collisions = "noself"; out = []
+    c, s, q = cloth(core, core["fab"], 1, run + len(poses), quality); s.rest_shape_key = core.data.shape_keys.key_blocks["rest"]; s.pin_stiffness = 8.; s.bending_damping = 5.; q.collision_quality = 3 if quality <= 8 else 5; q.use_self_collision = True; q.self_distance_min = .004; q.vertex_group_self_collisions = "noself"; out = []
     k = min(5, len(poses) - 1); go = (poses[k]["hips"][0] - poses[0]["hips"][0]) * (run / max(1, k))   # 助走の間に、止まった所から最初のコマの速さまで進ませる(急に動き出すと布が跳ね上がる)
     for i in range(1, run + len(poses) + 1):
         t = min(1., (i - 1) / max(1, run)); p = poses[max(0, i - run - 1)]; d = go * (.5 - t ** 3 + t ** 4 / 2)
