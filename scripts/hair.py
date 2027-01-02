@@ -4,18 +4,21 @@ U = lambda v: v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-12)
 
 
 class Edge:
-    """生え際。線ではなく幅のある帯で、額側ほどまばら。yz=横から見た(y, z)、dx=正面の(x, 高さの差m)、band=帯の幅m、amp=出入りの大きさm"""
-    def __init__(s, yz, dx=((0, 0), (1, 0)), band=.014, seed=2, amp=.0015):
+    """生え際。線ではなく幅のある帯で、額側ほどまばら。yz=横から見た(y, z)、dx=正面の(x, 高さの差m)、band=帯の幅m、amp=出入りの大きさm、back=うしろの(真うしろから測った角度, z)"""
+    def __init__(s, yz, dx=((0, 0), (1, 0)), band=.014, seed=2, amp=.0015, back=None):
         g = np.random.default_rng(seed); y = np.linspace(-.14, .11, 501); z = np.interp(y, *np.asarray(yz, float).T); k = np.exp(-.5 * (np.arange(-40, 41) / 12.) ** 2); z = np.convolve(np.pad(z, 40, "edge"), k / k.sum(), "valid")   # 角をなくす(幅6mmでならす)
-        s.y, s.z, s.dx, s.band, s.amp = y, z, np.asarray(dx, float), band, amp; s.w = [(U(g.normal(0, 1, 3)) * 2 * np.pi / L, g.uniform(0, 6.28), a) for L, a in ((.034, .9), (.021, .8), (.013, .7), (.0085, .6), (.006, .5))]
+        s.y, s.z, s.dx, s.band, s.amp = y, z, np.asarray(dx, float), band, amp; s.b = None if back is None else np.asarray(back, float).T; s.w = [(U(g.normal(0, 1, 3)) * 2 * np.pi / L, g.uniform(0, 6.28), a) for L, a in ((.034, .9), (.021, .8), (.013, .7), (.0085, .6), (.006, .5))]
     def noise(s, q): return sum(a * np.sin(q @ k + p) for k, p, a in s.w) / 1.6
     def front(s, q): return np.clip((-q[..., 1] - .030) / .012, 0, 1)
+    def rear(s, q): return 0. if s.b is None else np.clip((q[..., 1] - .005) / .006, 0, 1)
     def d(s, q):
         """生え際からの距離m(上が正)"""
-        f = np.clip((q[..., 2] - 1.725) / .012, 0, 1) * np.clip((-q[..., 1] - .05) / .02, 0, 1); return q[..., 2] - np.interp(q[..., 1], s.y, s.z) - f * np.interp(q[..., 0], *s.dx.T) - s.amp * s.noise(q) * s.front(q)
+        f = np.clip((q[..., 2] - 1.725) / .012, 0, 1) * np.clip((-q[..., 1] - .05) / .02, 0, 1); d = q[..., 2] - np.interp(q[..., 1], s.y, s.z) - f * np.interp(q[..., 0], *s.dx.T) - s.amp * s.noise(q) * s.front(q)
+        if s.b is None: return d
+        a = np.degrees(np.arctan2(np.abs(q[..., 0]), q[..., 1] + .010)); z = lambda a: np.interp(a, *s.b); k = (z(a + 3) - z(a - 3)) / .0063; w = s.rear(q); return d * (1 - w) + w * ((q[..., 2] - z(a)) / np.sqrt(1 + k * k) - .0035 * s.noise(q))   # 6度=約6.3mm。急な所も縁に直角の距離にする
     def grow(s, q, p=1.):
         """生える割合0-1。正面は帯の中でだんだん濃く、束の根元の間に地肌を残す"""
-        f = s.front(q); b = s.band * f + .005 * (1 - f); t = np.clip((s.d(q) + .003 * f) / b, 0, 1); hole = np.clip(.78 + .45 * s.noise(q[..., [1, 2, 0]] * 1.7), .60, 1); return (t * t * (3 - 2 * t)) ** p * (hole + (1 - hole) * np.clip(t * 1.3 - .3, 0, 1) ** 2)
+        f = s.front(q); b = s.band * f + .005 * (1 - f) + .013 * s.rear(q); t = np.clip((s.d(q) + .003 * f) / b, 0, 1); hole = np.clip(.78 + .45 * s.noise(q[..., [1, 2, 0]] * 1.7), .80, 1); return (t * t * (3 - 2 * t)) ** p * (hole + (1 - hole) * np.clip(t * 1.3 - .3, 0, 1) ** 2)
     def near(s, q, b=.012, lo=.25): return np.clip(s.d(q) / b, lo, 1)
 
 
