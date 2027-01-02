@@ -142,16 +142,23 @@ def on_arm(D, pin, part, s, ze, both=False):
     return np.maximum(np.maximum(pin * (1 - r), p), b * .5 * sm((z - .95) / .40) * sm((.08 - (abs(x) if both else x)) / .16)), r, (part == s) * 1.
 
 
-def lift(arm, sides):
-    """on_arm の留め方にした芯の写しと、毎コマの骨合わせを返す"""
+def by_arm(D, pin, part, s, ze):
+    """前へ出した腕(s=±1)のまま、おじぎ・大きなひねりをするときの留め方。引数と返り値は on_arm と同じ。コートの横の筋と空の袖の上半分を、ひじまで上腕に付ける。付けないと、肩が下がったときに布と袖が手の上へかぶさって引っかかる"""
+    sm = rig.sm; x, y, z = D[:, 0] * s, D[:, 1], D[:, 2]; b = (part == 0) & (x > 0); k = part == s
+    p = b * sm((1.39 - z) / .04) * sm((z - ze + .03) / .05) * sm((.075 - abs(y - .004)) / .05); r = np.maximum(p, b * sm((x - .13) / .04) * sm((.13 - abs(y - .004)) / .05))
+    return np.maximum(np.maximum(pin * (1 - r), p), k * sm((.60 - (1.428 - z) / .559) / .15)), r, k * 1.
+
+
+def lift(arm, sides, near=False):
+    """on_arm(near なら by_arm)の留め方にした芯の写しと、毎コマの骨合わせを返す"""
     c0 = bpy.data.objects["core_B_coat"]; c = c0.copy(); c.data = c0.data.copy(); bpy.context.scene.collection.objects.link(c); start(arm); bpy.context.view_layer.update(); PB = arm.pose.bones; n = len(c.data.vertices); g = c.vertex_groups; ip = g["pin"].index
     D = np.array([k.co[:] for k in c.data.shape_keys.key_blocks["rest"].data]); part = np.empty(n, int); c.data.attributes["part"].data.foreach_get("value", part); M0 = {}; C0 = PB["chest"].matrix.inverted()
     for s in sides:
-        W = [{e.group: e.weight for e in v.groups if g[e.group].name != "noself"} for v in c.data.vertices]; pin, r, w = on_arm(D, np.array([a.get(ip, 0.) for a in W]), part, 1 if s == "L" else -1, PB[f"forearm.{s}"].head.z, len(sides) > 1); h = [g.new(name=f"coat_h{i}.{s}") for i in (1, 2)]
+        W = [{e.group: e.weight for e in v.groups if g[e.group].name != "noself"} for v in c.data.vertices]; q = D, np.array([a.get(ip, 0.) for a in W]), part, 1 if s == "L" else -1, PB[f"forearm.{s}"].head.z; pin, r, w = by_arm(*q) if near else on_arm(*q, len(sides) > 1); h = [g.new(name=f"coat_h{i}.{s}") for i in (1, 2)]
         for i, a in enumerate(W):
             g["pin"].add([i], float(pin[i]), "REPLACE"); u = float(max(r[i], w[i]))
             if u < .01: continue
-            [g[k].add([i], e * (1 - u), "REPLACE") for k, e in a.items() if k != ip]; h[0 if r[i] else 1].add([i], u, "REPLACE")
+            [g[k].add([i], e * (1 - u), "REPLACE") for k, e in a.items() if k != ip]; h[0 if near or r[i] else 1].add([i], u, "REPLACE")
         M0[s] = PB[f"upper_arm_sw.{s}"].matrix.inverted()
     def follow():
         bpy.context.view_layer.update(); Q = (PB["chest"].matrix @ C0).to_quaternion()
@@ -167,28 +174,41 @@ def calm(arm, poses, keep=.25):
     return [{**p, **{n: (p[n][0], s[n][1].slerp(p[n][1], keep)) for n in A}} for p in poses]
 
 
-def gate(arm, pose):
-    """コートの外へ出ている手の、助走の通り道 {骨: [(助走の割合, 向き)]}。下ろした手はコートの内側にあるので、まっすぐ上げると布を突き抜ける。体の中央の前あきを通して前へ出し、それから目的の位置へ(前身頃は腕の外側へ押しのけられる)"""
-    sew.blend(arm, {}, pose, 1.); bpy.context.view_layer.update(); PB = arm.pose.bones; h, c = PB["hips"], PB["chest"]; F = c.matrix.to_3x3() @ c.bone.matrix_local.to_3x3().inverted() @ Vector((0, -1, 0)); F.z = 0; F.normalize(); L = Vector((0, 0, 1)).cross(F); O = []; K = {}
-    for n in "LR":
-        d = PB[f"hand.{n}"].head - h.head; f = d @ F
-        if f > .10 and math.hypot(d @ L / .24, f / .17) > 1: O.append(n)   # .24・.17=垂れたコートの横・前の内寸。下ろした手は、前へ .10 か 1 のどちらかに届かない(film の動き45カットの頭で確認)
-    for t, x, y, z in ((.35, .08, -.20, .95), (.60, .06, -.36, 1.04)) if O else ():
-        start(arm); [sew.reach(arm, n, (x if n == "L" else -x, y, z)) for n in O]; [K.setdefault(f"{b}.{n}", []).append((t, PB[f"{b}.{n}"].rotation_quaternion.copy())) for n in O for b in ("upper_arm", "forearm")]
-    print("@前あきを通す手", "".join(O) or "なし"); return K
+def gate(arm, poses):
+    """助走の腕の道。返り値 (コートの外へ出ている手 "L"・"R"・"LR"・"", 助走の割合 t での腕を作る関数, 胴を立てておく割合, 胸のいちばん大きい傾き・度)。
+    下ろした手はコートの内側にあるので、まっすぐ上げると布を突き抜ける。体の中央の前あきを通して前へ出し、それから目的の位置へ(前身頃は腕の外側へ押しのけられる)。
+    最初の姿勢がおじぎなら、立ったまま手を出し切り、手首をその場に置いて体だけを倒す(倒しながら出すと、布の下に入る)"""
+    PB = arm.pose.bones; h, c = PB["hips"], PB["chest"]; A = []; B = [f"{b}.{n}" for n in "LR" for b in ("upper_arm", "forearm")]
+    for p in [*poses[4::4], poses[-1], poses[0]]: sew.blend(arm, {}, p, 1.); bpy.context.view_layer.update(); T = c.matrix.to_3x3() @ c.bone.matrix_local.to_3x3().inverted(); A.append(math.degrees((T @ Vector((0, 0, 1))).angle(Vector((0, 0, 1)))))
+    L = T @ Vector((1, 0, 0)); L.z = 0; L.normalize(); F = L.cross(Vector((0, 0, 1)))   # 前は胸の左右の向きから出す(深いおじぎでは、胸の前が真下や後ろを向く)
+    def out(n): d = PB[f"hand.{n}"].head - h.head; f = d @ F; return f > .10 and math.hypot(d @ L / .24, f / .17) > 1   # .24・.17=垂れたコートの横・前の内寸。下ろした手は、どちらかに届かない
+    O = [n for n in "LR" if out(n)]; late = .54 if O and A[-1] > 35 else 0.; G = {n: PB[f"hand.{n}"].head - h.head for n in O}; K = {b: [] for b in B if b[-1] in O}
+    def key(t): [k.append((t, PB[b].rotation_quaternion.copy())) for b, k in K.items()]
+    start(arm); key(0.)
+    for t, x, y, z in ((.35, .08, -.20, .95), (.60, .06, -.36, 1.04)): start(arm); [sew.reach(arm, n, (x if n == "L" else -x, y, z)) for n in O]; key(t * (late or 1))
+    if late: start(arm); bpy.context.view_layer.update(); [sew.reach(arm, n, h.head + G[n]) for n in O]; key(late)
+    E = {b: poses[0][b][1] for b in K}; [k.append((1., E[b])) for b, k in K.items()]
+    def via(t):
+        if not late or t <= late:
+            for b, k in K.items(): PB[b].rotation_quaternion = sew.along(k, t)
+            return
+        x = (t - late) / (1 - late); bpy.context.view_layer.update(); [sew.reach(arm, n, h.head + G[n]) for n in O]   # ひじを外へ張ると前身頃を持ち上げ、手が布の下に入る
+        for b in K: PB[b].rotation_quaternion = PB[b].rotation_quaternion.slerp(E[b], float(rig.sm((x - .8) / .2)))
+    print("@前あきを通す手", "".join(O) or "なし", "胸の傾き 最初", round(A[-1]), "最大", round(max(A)), "先に手を出す" if late else ""); return "".join(O), via if O else None, late, max(A)
 
 
 def bake(arm, poses, path, f0=1, run=24, hands=True, up=""):
     """1カットぶんのコートを計算して焼く。poses=[sew.grab(arm)...](1コマ1つ)。hands=False は手との当たりを外す(歩き・走り)。up="L"・"R"・"LR": 横へ上げる腕。その腕の上に布を乗せて留める"""
-    via = gate(arm, poses[0]) if hands and not up else {}; c, follow = lift(arm, up) if up else (bpy.data.objects["core_B_coat"], None); out = sew.bake(arm, c, COLS if hands else COLS[:2], poses, start(arm), f0, path, max(run, 32) if via else run, follow=follow, via=via)
-    if up: bpy.data.objects.remove(c)
+    o, via, late, a = gate(arm, poses) if hands and not up else ("", None, 0., 0.); near = o if a > 35 else ""; c, follow = lift(arm, up or near, bool(near)) if up or near else (bpy.data.objects["core_B_coat"], None)
+    out = sew.bake(arm, c, COLS if hands else COLS[:2], poses, start(arm), f0, path, 56 if late else max(run, 32) if via else run, follow=follow, via=via, late=late)
+    if up or near: bpy.data.objects.remove(c)
     return out
 
 
 def shot(arm, obs, poses, path, f0=1, pre=0, walk=False, up=""):
     """film 用: 1カットの姿勢の列を渡すと、コートを焼いて使える状態にし、描くときに当てる姿勢の列(助走を除く)を返す。
     poses=[sew.grab(arm)...](1コマ1つ)。頭の pre コマは、カットの前の動き(助走)。f0=カットの最初のコマ番号。walk=歩き・走り(腕の振りを抑え、手との当たりを外す)。up=横へ上げる腕。
-    助走の目安(30fps): 止まった姿 pre=0、歩き・走り pre=24。立ち姿から最初の姿勢・速さまでの24コマ(歩き・腕を上げるカットは36コマ、手がコートの外へ出ているカットは前あきを通して32コマ。自動)は、ここで別に足す。使い方の例は t_coat.py の cut"""
+    助走の目安(30fps): 止まった姿 pre=0、歩き・走り pre=24。立ち姿から最初の姿勢・速さまでの24コマ(歩き・腕を上げるカットは36コマ、手がコートの外へ出ているカットは前あきを通して32コマ、おじぎから始まるなら56コマ。自動)は、ここで別に足す。使い方の例は t_coat.py の cut"""
     assert 0 <= pre < len(poses); poses = calm(arm, poses) if walk else list(poses); bake(arm, poses, path, f0 - pre, 36 if up or walk else 24, not walk, up); use(obs, path); return poses[pre:]
 
 
@@ -315,6 +335,9 @@ def build(arm, mf):
     for _ in range(2): H = G.copy(); H[1:-1] = .25 * G[:-2] + .5 * G[1:-1] + .25 * G[2:]; G[8:24] = H[8:24]                                     # 肩の縁の角を丸める
     Q = [(u, v, s) for v in rowsv for u, s in zip(us, ss)]; co_ = sheet("B_coat", G, wool, red, .0042, False); i = G.shape[1] * 40 + 28; n = np.array(C.nrm(co_)[i])
     if n @ (G[40, 28] * (1, 1, 0)) < 0: bpy.data.objects.remove(co_); co_ = sheet("B_coat", G, wool, red, .0042, True)
+    for f in co_.data.polygons:                                 # 裏地: 肩の上と、上げた腕の下に当たる脇は黒(布がめくれても赤が表に出ない)
+        x, y, z = f.center
+        if z > 1.40 or abs(x) > .20 and abs(y) < .055 and 1.17 < z < 1.21: f.material_index = 0
     obs.append(bind_coat(co_, arm, Q)); ct = C.tree(co_)
     for s in S2:
         # 下えり(前の端から外へ折り返す)・ポケットのふた・袖・ボタン
