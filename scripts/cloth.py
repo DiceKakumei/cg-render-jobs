@@ -159,11 +159,11 @@ def flat(V, F, uv, isl):
     for f, s in zip(F, isl):
         q = [ids.setdefault((s, int(i), round(uv[c + k][0] / .05 + .0123)), len(ids)) for k, i in enumerate(f)]; W += q; c += len(f)
         for k in range(1, len(f) - 1): T.append((q[0], q[k], q[k + 1])); TI.append((f[0], f[k], f[k + 1]))
-    n, W, T = len(ids), np.array(W), np.array(T); X = np.zeros((n, 2)); X[W] = uv; X0 = X.copy(); P = V[np.array(TI)]; a, b = P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]; la = np.linalg.norm(a, axis=1); ex = (a * b).sum(1) / la; ey = np.sqrt(np.maximum((b * b).sum(1) - ex ** 2, 1e-14))
+    n, W, T = len(ids), np.array(W), np.array(T); X = np.zeros((n, 2)); X[W] = uv; X0 = X.copy(); P = V[np.array(TI)]; a, b = P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]; la = np.maximum(np.linalg.norm(a, axis=1), 1e-7); ex = (a * b).sum(1) / la; ey = np.sqrt(np.maximum((b * b).sum(1) - ex ** 2, 1e-14))
     d1, d2 = X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]; sg = np.sign((d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]).sum()); Q = np.zeros((len(T), 3, 2)); Q[:, 1, 0] = la; Q[:, 2, 0] = ex; Q[:, 2, 1] = ey * sg; L = np.eye(n) * 1e-4; E = []
     for i, j, k in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
-        u, v = Q[:, i] - Q[:, k], Q[:, j] - Q[:, k]; w = np.maximum(.5 * (u * v).sum(1) / np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]), .05); E.append((T[:, i], T[:, j], w, Q[:, i] - Q[:, j])); [np.add.at(L, (p, q), r) for p, q, r in ((T[:, i], T[:, i], w), (T[:, j], T[:, j], w), (T[:, i], T[:, j], -w), (T[:, j], T[:, i], -w))]
-    L = np.linalg.inv(L)
+        u, v = Q[:, i] - Q[:, k], Q[:, j] - Q[:, k]; w = np.clip(.5 * (u * v).sum(1) / np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]), .05, 50.); E.append((T[:, i], T[:, j], w, Q[:, i] - Q[:, j])); [np.add.at(L, (p, q), r) for p, q, r in ((T[:, i], T[:, i], w), (T[:, j], T[:, j], w), (T[:, i], T[:, j], -w), (T[:, j], T[:, i], -w))]
+    L = np.linalg.inv(L)      # 重みは50まで。重なった点(つぶれた面)があると重みが際限なく大きくなり、解けなくなる
     for _ in range(60):
         d = [X[i] - X[j] for i, j, _, _ in E]; t = np.arctan2(sum(w * (q[:, 0] * e[:, 1] - q[:, 1] * e[:, 0]) for e, (_, _, w, q) in zip(d, E)), sum(w * (q * e).sum(1) for e, (_, _, w, q) in zip(d, E))); r = X0 * 1e-4; co_, si = np.cos(t), np.sin(t)
         for i, j, w, q in E: g = w[:, None] * np.stack([co_ * q[:, 0] - si * q[:, 1], si * q[:, 0] + co_ * q[:, 1]], 1); np.add.at(r, i, g); np.add.at(r, j, -g)
