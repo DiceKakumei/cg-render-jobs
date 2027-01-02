@@ -430,11 +430,11 @@ CH = {w: Char(w) for w in "AB"}; fx = X.Stage(); LIT = bpy.data.collections.new(
 for w in "AB":
     L_ = bpy.data.collections.new("LIT_" + w); [L_.objects.link(o) for o in [*CH[w].all, *(MICS if w == "B" else ())]]
     for n, col in (("KEY_" + w, (1, .93, .85)), ("RIM_" + w, (.72, .84, 1))): o = bpy.data.objects.new(n, bpy.data.lights.new(n, "AREA")); o.data.color = col; o.light_linking.receiver_collection = L_; o.visible_camera = False; sc.collection.objects.link(o); KEYS[w].append(o)
-_c = lambda P: [(-x, y) for x, y in reversed(P)]; _h = [(.07, 2.58), (.30, 2.66), (.52, 2.86), (.60, 3.10), (.56, 3.36), (.74, 3.08), (.66, 2.74), (.38, 2.50), (.12, 2.44)]; _t = [(.50, 2.84), (.80, 2.98), (.98, 3.20), (.92, 2.92), (.62, 2.72)]      # 影の型紙(角・枝角・頭・肩)。光から3mの所に立てる
+_c = lambda P: [(-x, y) for x, y in reversed(P)]; _h = [(.05, 2.62), (.26, 2.72), (.44, 2.92), (.50, 3.14), (.44, 3.44), (.74, 3.12), (.68, 2.72), (.40, 2.44), (.12, 2.38)]; _t = [(.50, 2.90), (.78, 3.04), (.98, 3.28), (.94, 2.90), (.62, 2.66)]      # 影の型紙(角・枝角・頭・肩)。光から3mの所に立てる
 V_, F_ = [], []
-for P_ in (_h, _c(_h), _t, _c(_t), [(.19 * math.cos(a * math.pi / 12), 2.38 + .24 * math.sin(a * math.pi / 12)) for a in range(24)], [(-.09, 1.9), (.09, 1.9), (.09, 2.3), (-.09, 2.3)], [(-.7, .4), (.7, .4), (.56, 1.9), (.34, 2.04), (-.34, 2.04), (-.56, 1.9)]): F_.append(tuple(range(len(V_), len(V_) + len(P_)))); V_ += [(.64 + .53 * x, .39 - .848 * x, y) for x, y in P_]
+for P_ in (_h, _c(_h), _t, _c(_t), [(.19 * math.cos(a * math.pi / 12), 2.38 + .24 * math.sin(a * math.pi / 12)) for a in range(24)], [(-.09, 1.9), (.09, 1.9), (.09, 2.3), (-.09, 2.3)], [(-.5, .4), (.5, .4), (.42, 1.88), (.26, 2.02), (-.26, 2.02), (-.42, 1.88)]): F_.append(tuple(range(len(V_), len(V_) + len(P_)))); V_ += [(.64 + .53 * x, .39 - .848 * x, y) for x, y in P_]
 FIG = bpy.data.objects.new("FIG", bpy.data.meshes.new("FIG")); FIG.data.from_pydata(V_, [], F_); sc.collection.objects.link(FIG); FIG.hide_render = True; FIG.visible_camera = FIG.visible_glossy = FIG.visible_diffuse = False      # c08: 壁にだけ影を落とす、角のある人影
-HORN = bpy.data.objects.new("HORN", bpy.data.lights.new("HORN", "POINT")); HORN.location = (-1.9, -1.2, .25); HORN.data.shadow_soft_size = .01; HORN.data.color = (.42, .64, 1); sc.collection.objects.link(HORN)      # c08: 角の影だけを壁に落とす光。人物は照らさない
+HORN = bpy.data.objects.new("HORN", bpy.data.lights.new("HORN", "POINT")); HORN.location = (-1.82, -1.3, .25); HORN.data.shadow_soft_size = .01; HORN.data.color = (.42, .64, 1); sc.collection.objects.link(HORN)      # c08: 角の影だけを壁に落とす光。人物は照らさない
 NOT = bpy.data.collections.new("NOT"); NOT.children.link(LIT); NOT.collection_children[0].light_linking.link_state = "EXCLUDE"; HORN.light_linking.receiver_collection = NOT
 print("組み立て", round(time.time() - t0), "秒", flush=True); out = pathlib.Path("out").resolve(); out.mkdir(exist_ok=True)
 def probe(c):
