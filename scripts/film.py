@@ -185,7 +185,7 @@ def rel(who, az, H_, h=None, el=4., bone="head", dz=.02, dist=None):
 def fixed(f): f.fix = True; return f      # 人の位置から決めるが、カットの間は動かさない
 P = lambda clip, t0=0., at=(0, 0), yaw=0., **k: dict(clip=clip, t0=t0, at=at, yaw=yaw, **k)
 a0, b0, aD, bD, RF, EF = (-12, 0), (0, 0), (-9, 0), (-6.2, 0), (-14, -15, 34.4), (-31, -15.2, 30.9)      # 最初の間合い、最後の間合い、Aが立つ屋上2つ
-TOP = ((0, 0, 40), (0, 0, 0), 28); AXIS = ((15, -2.5, 9.5), (-30, 0, 13.5), 55); SIDE = ((-7.6, -7.2, 1.35), (-7.6, 0, 1.12), 25); DW = ((36., 5, 9), (-14, -9, 17), 50)
+TOP = ((0, 0, 40), (0, 0, 0), 19); AXIS = ((15, -2.5, 9.5), (-30, 0, 13.5), 55); SIDE = ((-7.6, -7.2, 1.35), (-7.6, 0, 1.12), 25); DW = ((36., 5, 9), (-14, -9, 17), 50)
 up_ = lambda t: ab.rigid(t)      # 投げるビルの上半分の動き
 on = lambda d=14.: (lambda t: (lambda M: Matrix.Translation((Matrix(M) @ Vector((0, 0, 199 - d))) + Vector((0, 0, ab.hwz(199 - d) + .15))))(ab.lance(t)))      # 槍の先からd mの所に立つ
 LA = lambda clip, t0=0., **k: P(clip, t0, (0, 0, 0), 90, ride=on(), **k)
@@ -242,11 +242,11 @@ def e44(E):
     V = bld(E, 30, 4e4); c = V.mean(0); E.rim = 1.
     for i in range(6): s = 1 if i % 2 else -1; x = (i // 2) * 5 - 3; w = V[np.argmin(np.linalg.norm(V - (x - 4, s * 6, 3), axis=1))]; E.hand((6 + x, s * 12, -.1), (5 + x, s * 15, 9), w, (-.6, -.5 * s, .5), 4.5, 1., 111 + i, .35, s)
 def e46(E): g = 1 - sm(E.u, .3, 2.2); pool(E, b0, 1.2); [E.hand((3 + i, 2 - 3 * i, -.05), (2.4, 2 - 3 * i, 2.5), (.8 - i, 1.3 - 2.2 * i, 3. - 1.2 * (1 - g)), (-1, 0, .4), 1.2, max(.08, g), 121 + i) for i in (0, 1)]; E.L += [((-3, -3, 3), 450, .3), ((4, -6, 7), 2500, 1.5), ((1.6, 2.4, 3.2), 900, .6)]
-def e49(E): E.D.append(X.dust((0, 0, 1), (0, 0, .3), 1.6, 8, n=60, size=(3, 8), speed=(1, 8), life=9, a=.3)); E.lamp = 400; E.red = 700; E.aura(5, 12, 20); E.L.append(((-33.5, -18, 34), 420, .5))
-def e52(E): g = sm(E.u, .8, 2.) * (.65 + .35 * math.sin(E.u * 31) * math.sin(E.u * 13.7)); E.lamp = 1.6 + 120 * g; E.red = .5 + 26 * g; E.lin = .8 * sm(E.u, .8, 2.); E.L.append(((-2, -1.4, 2.2), 26, .4))      # 頭が無いので、笑いはマイクの赤い灯の明滅(古いラジオの雑音)と裏地の光で見せる
+def e49(E): E.D.append(X.dust((0, 0, 1), (0, 0, .3), 1.6, 8, n=60, size=(3, 8), speed=(1, 8), life=9, a=.3)); E.lamp = 400; E.red = 45; E.aura(5, 12, 20); E.L.append(((-33.5, -18, 34), 420, .5))
+def e52(E): g = sm(E.u, .8, 2.) * (.65 + .35 * math.sin(E.u * 31) * math.sin(E.u * 13.7)); E.lamp = 1.6 + 120 * g; E.red = .5 + 5 * g; E.lin = .8 * sm(E.u, .8, 2.); E.L.append(((-2, -1.4, 2.2), 26, .4))      # 頭が無いので、笑いはマイクの赤い灯の明滅(古いラジオの雑音)と裏地の光で見せる
 def e55(E): PWR(E, 20, 26, 150); [E.zap(E.a.palm(d), E.a.palm(d) + A_((-1, .6 * s, 2.)), 41 + s, W=400, r=.02) for d, s in (("R", -1), ("L", 1))]
 def e57(E): E.aura(44, 40, 2500, size=(.2, .8))
-def e58(E): E.L.append(((-30, 0, 9), 8e4, .2)); E.b.horn.hide_render = False
+def e58(E): E.L.append(((-30, 0, 9), 4e4, .2)); horned(E, b0, 1.02, 0, (-5, 0, 4.4)); E.lin = 1.; E.b.horn.hide_render = False
 def e59(E): PWR(E, 24, 30, 600); z = ab.CUT; w = ab.hwz(z); [E.zap(E.a.palm(), (-330 + w, -w + 2 * w * i / 2, z), 43 + i, W=9000, r=.05) for i in range(3)]
 def e60(E): M = Matrix(ab.lance(E.t)); [E.L.append((A_(M @ Vector((0, -12, h))), 9e4, 2.)) for h in (60, 110, 160)]
 def e61(E): PWR(E, 30, 32, 300)
@@ -275,7 +275,7 @@ def dot(E, p): E.B.append(X.bolt(p, A_(p) + (.03, 0, .01), 0, 1, e=60, r=.012, f
 
 
 D = {  # k=決めコマ(カット内の秒)
- "c01": dict(k=2., B=P("c01", 0, b0, -90, mic="both"), cam=TOP),
+ "c01": dict(k=2., B=P("c01", 0, b0, -90, mic="both"), cam=TOP, fx=lambda E: E.L.extend(((x, y, 5), 900, .08) for x, y in ((-8, -6), (7, -7), (8, 5), (-6, 7), (1, 9)))),
  "c02": dict(k=1.5, B=P("c01", 4 - 3, b0, -90, mic="both"), cam=rel("B", 14, 1.15, 1.27)),
  "c03": dict(k=2.5, A=P("c03", .3, (-19, 0), 90), B=P("c01", 0, b0, -90, mic="both"), cam=((2.6, -1.6, 1.75), (-16, .6, 3.2), 40)),
  "c04": dict(k=1.5, A=P("c03", 1, a0, 90), cam=rel("A", -60, .55, bone="forearm.R"), fx=e04),
@@ -304,17 +304,17 @@ D = {  # k=決めコマ(カット内の秒)
  "c27": dict(k=2.6, A=P("c27", 0, (-39.9, -14.7, .37), 20, hd=-98), cam=((-39.9, -12.6, 1.57), (-40.1, -14.7, 1.02), 40), fx=e27),
  "c28": dict(k=1.5, A=P("c28", 0, (-40.1, -14.9, .37), 0), cam=fixed(lambda c, u: ((-39., -15.2, 1.8), CH["A"].at("chest"), 50)), fx=e28),
  "c29": dict(k=1.8, cam=((10, -2.6, 1.7), (-30, 1, 4.5), 54)),
- "c30": dict(k=2., A=P("c30", 0, yaw=90, tilt=(0, -55), path=lambda u: (-25 + 3.2 * u, -11.9, 2 + 8.1 * u)), cam=lambda c, u: ((-9, -2.5, 1.6), (-24.6 + 3.2 * u, -11.9, 3.2 + 8.1 * u), 26), fx=e30),
+ "c30": dict(k=2., A=P("c30", 0, yaw=90, tilt=(0, -55), path=lambda u: (-25 + 3.2 * u, -11.9, 2 + 8.1 * u)), cam=lambda c, u: ((-9, -2.5, 1.6), (-24.6 + 3.2 * u, -11.9, 3.2 + 8.1 * u), 17), fx=e30),
  "c31": dict(k=2.2, A=P("c31", 0, RF, 137), cam=((-5.5, -10.5, 37.2), (-15.5, -15.6, 35.2), 42), fx=lambda E: shots(E, (0, 2, .1), (3, -2, .1))),
  "c32": dict(k=1.3, B=P("c12", 0, yaw=-49, path=lambda u: (3, 8, -1.5 * sm(u, .6, 3.2)), mic="L"), cam=((-2.4, 1.2, 1.5), (3.1, 8.2, 1.), 36), fx=e32),
  "c33": dict(k=1.4, cam=((6, 4, 26), (6, 6.8, 0), 42), fx=e33),
  "c34": dict(k=1.3, B=P("c34", 0, yaw=-49, path=lambda u: (9.5, 5.5, -1.7 * (1 - sm(u, .1, 1.)))), cam=rel("B", 12, 2.3, 1.), fx=e34),
  "c35": dict(k=2.5, A=P("c35", 0, RF, 180), cam=((-7, -23, 38.6), (-18, 4, 38.5), 44), fx=e35),
  "c36": dict(k=3.6, B=P("c36", 0, (9.5, 4.6), -49, mic="L"), cam=((2.5, 0, 2.2), (9, 5.5, 2.9), 50), fx=e36),
- "c37": dict(k=1.2, B=P("c37", 0, (9.5, 4.6), -49, mic="L"), cam=((10.75, 5.15, 1.72), (-10, -11.5, 3.2), 44)),
+ "c37": dict(k=1.2, B=P("c37", 0, (9.5, 4.6), -49, mic="L"), cam=((10.75, 5.15, 1.72), (-10, -11.5, 1.9), 44)),
  "c38": dict(k=1.1, B=P("c38", 0, (9.5, 4.6), -49, mic="L"), cam=((7.3, 1.6, .55), (9.4, 4.4, .45), 28), fx=e38),
  "c39": dict(k=1.9, A=P("c39", 0, RF, 137), cam=((8, 1, 1.9), (-9, -8.5, 4.5), 46), fx=e39),
- "c40": dict(k=2.6, A=P("c40", 0, RF, 137, ride=up_), cam=DW),
+ "c40": dict(k=2.8, A=P("c40", 0, RF, 137, ride=up_), cam=((-42, 8, 2.2), (-17, -17, 16), 62)),
  "c41": dict(k=2.2, A=P("c41", 0, yaw=-90, path=lambda u: lerp((-24.5, -17, 38), (-33, -17, 30.9), sm(u, .5, 2.9))), cam=((-22, -40, 35), (-29.8, -17.2, 34.1), 9), fx=lambda E: PWR(E, 16, W=200)),
  "c42": dict(k=3., A=P("c42", 0, EF, 125), cam=((-49, -40, 41), (-14, -14, 27), 46), fx=e42),
  "c43": dict(k=1.9, A=P("c43", 2.3, EF, 115), cam=((-35.4, -15.8, 33.1), (-12, -7, 29), 50), fx=e43),
@@ -326,7 +326,7 @@ D = {  # k=決めコマ(カット内の秒)
  "c49": dict(k=2., A=P("c49", 0, EF, 115), cam=((-33.5, -16.6, 38.2), (-20, -9.7, 24), 52), fx=e49),
  "c50": dict(k=1.6, B=P("c50", 0, b0, -90, mic="L"), cam=rel("B", 26, 1.05, 1.38), fx=lambda E: E.L.append(((-2, -2, 2.4), 45, .4))),
  "c51": dict(k=1., A=P("c51", 0, EF, 115, face=dict(grin=1)), cam=rel("A", -22, .46), fx=lambda E: E.aura(2, 10, 9)),
- "c52": dict(k=2.6, B=P("c52", 0, b0, -90, mic="L", face=dict(laugh=1)), cam=fixed(lambda c, u: (A_(MICTOP.matrix_world.translation) + (-1.25, -.55, .02), A_(MICTOP.matrix_world.translation) + (.12, .02, -.05), 32)), fx=e52),
+ "c52": dict(k=2.6, B=P("c52", 0, b0, -90, mic="L", face=dict(laugh=1)), cam=fixed(lambda c, u: (A_(MICTOP.matrix_world.translation) + (-1.25, -.55, .02), A_(MICTOP.matrix_world.translation) + (.12, .06, .0), 24)), fx=e52),
  "c53": dict(k=2.2, A=P("c53", 0, (-29, -16, 30.9), 90), cam=((-26.5, -19, 33.3), (-60, -10, 37), 46), fx=lambda E: E.aura(6, 16, 20)),
  "c54": dict(k=2.2, A=P("c23", .4, (-20, .6), -90), B=P("c54", 0, b0, -90, mic="L"), cam=((4.2, -3.2, 1.7), (-14, 3.2, 3.6), 40), fx=lambda E: E.aura(8, 20, 60)),
  "c55": dict(k=1., A=P("c55", 0, yaw=-90, path=lambda u: (-330 + ab.hwz(6) + .45, 0, 5.)), cam=((-330 + ab.hwz(6) + 7, -8, 3.5), (-330 + ab.hwz(6), 0, 6.8), 42), fx=e55),
@@ -339,7 +339,7 @@ D = {  # k=決めコマ(カット内の秒)
  "c62": dict(k=2.9, B=P("c12", 0, b0, -90, mic="L", face=dict(grin=1)), cam=((-17, -5, 1.4), (7, 1.5, 14.5), 62), fx=e62),
  "c63": dict(k=1., A=LA("c61", 2, face=dict(surprise=1)), cam=rel("A", -18, .42), fx=lambda E: E.aura(5, 20, 12)),
  "c64": dict(k=2.2, A=LA("c61", 2), B=P("c64", 0, b0, -90, mic="both"), cam=AXIS, fx=e64),
- "c65": dict(k=3., A=LA("c65"), B=P("c64", 2, b0, -90, mic="both"), cam=((2, -10.5, 6), (-12, 0, 13.5), 68), fx=lambda E: e64(E, 1.1)),
+ "c65": dict(k=3., A=LA("c65"), B=P("c64", 2, b0, -90, mic="both"), cam=fixed(lambda c, u: (CH["A"].at("chest") + (-7, -6, .6), CH["A"].at("chest") + (7, 1.5, 2.), 58)), fx=lambda E: e64(E, 1.1)),
  "c66": dict(k=2.5, B=P("c64", 3, b0, -90, mic="both"), cam=AXIS, fx=e66),
  "c67": dict(k=1.2, A=P("c67", 0, yaw=90, path=lambda u: (*lerp((-17, 0), aD, sm(u, 0, 1.9)), ab.ground(*aD) + 13 * max(0., 1 - (u / 1.9) ** 2))), cam=((-1.5, -4.5, 1.6), (-11.6, 0, 6.6), 42), fx=e67),
  "c68": dict(k=2., A=P("c68", 0, aD, 90), cam=rel("A", -48, 2.3, .95), fx=e68),
@@ -429,7 +429,7 @@ CH = {w: Char(w) for w in "AB"}; fx = X.Stage(); LIT = bpy.data.collections.new(
 for w in "AB":
     L_ = bpy.data.collections.new("LIT_" + w); [L_.objects.link(o) for o in [*CH[w].all, *(MICS if w == "B" else ())]]
     for n, col in (("KEY_" + w, (1, .93, .85)), ("RIM_" + w, (.72, .84, 1))): o = bpy.data.objects.new(n, bpy.data.lights.new(n, "AREA")); o.data.color = col; o.light_linking.receiver_collection = L_; o.visible_camera = False; sc.collection.objects.link(o); KEYS[w].append(o)
-V_, F_, _ = X.giant((0, 0, 0), 1., 1., .75, 0); FIG = bpy.data.objects.new("FIG", bpy.data.meshes.new("FIG")); FIG.data.from_pydata(np.asarray(V_).tolist(), [], [tuple(map(int, f)) for f in F_]); sc.collection.objects.link(FIG); FIG.hide_render = True; FIG.visible_camera = FIG.visible_glossy = FIG.visible_diffuse = False      # c08: 壁にだけ影を落とす、角のある人影
+V_, F_, _ = X.giant((0, 0, -1.1), 2.2, 1., .75, 0); F_ = [f for f in F_ if min(V_[int(i)][2] for i in f) > .3]; FIG = bpy.data.objects.new("FIG", bpy.data.meshes.new("FIG")); FIG.data.from_pydata(np.asarray(V_).tolist(), [], [tuple(map(int, f)) for f in F_]); sc.collection.objects.link(FIG); FIG.hide_render = True; FIG.visible_camera = FIG.visible_glossy = FIG.visible_diffuse = False      # c08: 壁にだけ影を落とす、角のある人影
 HORN = bpy.data.objects.new("HORN", bpy.data.lights.new("HORN", "POINT")); HORN.location = (-1.6, -1.5, .25); HORN.data.shadow_soft_size = .01; HORN.data.color = (.42, .64, 1); sc.collection.objects.link(HORN)      # c08: 角の影だけを壁に落とす光。人物は照らさない
 NOT = bpy.data.collections.new("NOT"); NOT.children.link(LIT); NOT.collection_children[0].light_linking.link_state = "EXCLUDE"; HORN.light_linking.receiver_collection = NOT
 print("組み立て", round(time.time() - t0), "秒", flush=True); out = pathlib.Path("out").resolve(); out.mkdir(exist_ok=True)
