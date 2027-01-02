@@ -363,7 +363,7 @@ D = {  # k=決めコマ(カット内の秒)
 assert list(D) == IDS and all(0 <= d["k"] <= s for d, s in zip(D.values(), SEC)) and all(s["clip"] in PICK for d in D.values() for w in "AB" if (s := d.get(w)))
 
 
-def look(p, q, f): cam.location = p; d = Vector(q) - Vector(p); cam.rotation_euler = (0, 0, 0) if abs(d.x) + abs(d.y) < 1e-3 else d.to_track_quat("-Z", "Y").to_euler(); cam.data.angle = math.radians(f); bpy.context.view_layer.update()
+def look(p, q, f): cam.location = p; d = Vector(q) - Vector(p); cam.rotation_euler = (0, 0, 0) if abs(d.x) + abs(d.y) < 1e-3 else d.to_track_quat("-Z", "Y").to_euler(); cam.data.angle = math.radians(f); bpy.context.scene["px_k"] = 2 * math.tan(math.radians(f) / 2) / RW; bpy.context.view_layer.update()      # px_k=距離1mで1画素が何m(布目を消す距離に使う)
 def clear(c, d, p, q, f):
     """人からカメラまでの間に街の物(がれきなど)があれば、その手前までカメラを寄せる。人の大きさは変えない"""
     if c in ('c40', 'c47', 'c64'): return p, q, f      # 遠景。塔やビルが手前に来る構図
