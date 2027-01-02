@@ -1,6 +1,6 @@
 """服と小物の共通部品(bpy)。服は body.build に服の寸法表を渡して同じ組み方で作り、細部は服の表面へ貼る。
 位置はすべてTポーズ・素体の単位(身長1.80)。th=正面から外側への角度、h=高さ(腕は x)。"""
-import bpy, bmesh, math
+import bpy, bmesh, math, os, struct, tempfile, zlib
 import numpy as np
 from mathutils import Matrix, Vector, noise
 from mathutils.bvhtree import BVHTree
@@ -106,12 +106,13 @@ def mat(name, rgb, rough=.85, grain=.0010, bump=.00025, mottle=.12, metal=0., st
         _, pu, pv, _, _, streak, _ = WEAVE[weave_]; g_ = np.meshgrid(np.linspace(5, 5.06, 300), np.linspace(5, 5.06, 300)); mean = float(weave(NumOps, *g_, weave_)[0].mean()); t, h, far = weave(k, U, V, weave_)
         pk = N.new("ShaderNodeAttribute"); pk.attribute_type = "VIEW_LAYER"; pk.attribute_name = "px_k"; pk = Sock(k, pk.outputs[2])           # 場面の値 px_k = 2*tan(画角/2)/画素数。1画素の大きさ=距離×px_k。無いときは .00047(約40mm・横1920)
         near = Sock(k, rng((Sock(k, N.new("ShaderNodeCameraData").outputs[2]) * k.pick(k.less(pk, 1e-9), .00047, pk)).o, max(pu, pv) * NEAR[0], max(pu, pv) * NEAR[1], 1., 0.))   # 糸が画素より細かくなる所で織り目を消す
+        if weave_ == "satin": far = far * 0.                        # 裏地は色の濃淡を付けない(筆で塗ったように見える)。波は法線とつやだけで出す
         fold = Sock(k, (lambda a: (setattr(a, "attribute_name", "fold"), a.outputs[2])[1])(N.new("ShaderNodeAttribute")))                          # しわの山を少し明るく、谷を暗く
-        tone = (1 + near * (t * (1 / mean) - 1)) * (1 + far * (streak * 3.)) * (1 + k.m("MINIMUM", k.m("MAXIMUM", fold * 60., -.22), .14)); g = mix(1., col, tone.o, "MULTIPLY"); rg = mix(1., g, mix(rng(big, .3, .7, 0., 1.), (.95,) * 3 + (1,), (1.05,) * 3 + (1,)), "MULTIPLY"); g = rg
+        tone = (1 + near * (t * (1 / mean) - 1)) * (1 + far * (streak * 3.)) * (1 + k.m("MINIMUM", k.m("MAXIMUM", fold * (0. if weave_ == "satin" else 60.), -.22), .14)); g = mix(1., col, tone.o, "MULTIPLY"); rg = g if weave_ == "satin" else mix(1., g, mix(rng(big, .3, .7, 0., 1.), (.95,) * 3 + (1,), (1.05,) * 3 + (1,)), "MULTIPLY"); g = rg
         if crease:                                               # 小じわ: しわの大きい所だけに掛ける細い折れ目。平らな所は0
             c1, c2 = k.abs(k.noise(U * 38. + V * 22., V * 85. - U * 20., 1.) - .5), k.abs(k.noise(U * 52. - V * 30., V * 70. + U * 34., 1.) - .5); nor = bumps(((k.m("MINIMUM", c1 * 5., 1.) + .7 * k.m("MINIMUM", c2 * 5., 1.)) * k.m("MINIMUM", k.m("MAXIMUM", (k.abs(fold) - .0015) * 400., 0.), 1.)).o, crease)
         if weave_ == "wool": nor = bumps(k.noise(U * 9. + V * 2.5, V * 5. - U * 3., 1.).o, .010)                                  # 厚いウールのゆるい起伏。法線だけで、布の形は変えない
-        if weave_ == "satin": nor = bumps((k.noise(U * 17. + V * 1.5, V * 1.3) + .35 * k.noise(U * 38. - V * 2., V * 3.)).o, .016)      # 裏地のたるみ: 間隔4～8cmの縦の波。法線だけで、布の形は変えない
+        if weave_ == "satin": nor = bumps((k.noise(U * 26. + V * 5., V * 8. - U * 4., 1.) + .30 * k.noise(U * 62. - V * 6., V * 7.)).o, .011)      # 裏地のたるみ: 間隔2～5cmの波と、細かい縦じわ。法線だけで、布の形は変えない
         nor = bumps((h * near).o, bump, nor)
     else:
         fine = tex(1 / grain, 2); g = mix(1., mix(1., col, mix(rng(fine, .25, .75, 0., 1.), (1 - mottle,) * 3 + (1,), (1 + mottle,) * 3 + (1,)), "MULTIPLY"), mix(rng(big, .3, .7, 0., 1.), (.90,) * 3 + (1,), (1.10,) * 3 + (1,)), "MULTIPLY"); nor = bumps(fine, bump)
@@ -122,7 +123,7 @@ def mat(name, rgb, rough=.85, grain=.0010, bump=.00025, mottle=.12, metal=0., st
     if AO and ao: q = N.new("ShaderNodeAmbientOcclusion"); q.samples = 4; q.inputs["Distance"].default_value = .03; g = mix(1., g, mix(q.outputs["AO"], (1 - ao,) * 3 + (1,), (1.,) * 4), "MULTIPLY")
     L.new(g, b.inputs["Base Color"]); L.new(rng(big, .25, .75, rough * .9, min(1, rough * 1.1)), b.inputs["Roughness"]); b.inputs["Metallic"].default_value = metal
     b.inputs["Specular IOR Level"].default_value = spec; b.inputs["Sheen Weight"].default_value = sheen; b.inputs["Coat Weight"].default_value = coat; b.inputs["Coat Roughness"].default_value = .25
-    if weave_ == "satin": q = N.new("ShaderNodeTangent"); q.direction_type = "UV_MAP"; q.uv_map = "uv"; L.new(q.outputs[0], b.inputs["Tangent"]); b.inputs["Anisotropic"].default_value = .6   # 繻子: つやが糸の向きに伸びる
+    if weave_ == "satin": q = N.new("ShaderNodeTangent"); q.direction_type = "UV_MAP"; q.uv_map = "uv"; L.new(q.outputs[0], b.inputs["Tangent"]); b.inputs["Anisotropic"].default_value = .6; b.inputs["Specular Tint"].default_value = (1., .42, .48, 1.)   # 繻子: つやが糸の向きに伸びる
     L.new(nor, b.inputs["Normal"]); return m
 
 
@@ -217,9 +218,9 @@ def around(P, kind, s=1):
     return t * r, (x * s if kind == "A" else z), 2 * math.pi * r
 
 
-def crease_list(g, fam, r):
+def crease_list(g, fam, r, exact=False):
     """しわの並びを1本ずつに分ける → [(横, 縦, 傾きrad, 長さ, 幅, 高さ)]。
-    (本数, 角度, 縦, 角度の散り, 縦の散り, 傾き度, 傾きの散り, 長さ, 幅, 高さ) … ばらまき。一部は流れに逆らわせ、一部は枝分かれさせる
+    (本数, 角度, 縦, 角度の散り, 縦の散り, 傾き度, 傾きの散り, 長さ, 幅, 高さ) … ばらまき。一部は流れに逆らわせ、一部は枝分かれさせる。exact=本数1のものは向きを崩さず、表のとおりに置く
     ("fan", 本数, 角度, 縦, 向き度の始め, 終わり, 起点からの空き, 長さ, 幅, 高さ) … 引っ張り。起点から放射する、まっすぐで浅い筋
     ("zig", 段数, 角度, 縦, 角度の散り, 縦の散り, 傾き度, 長さ, 幅, 高さ) … たまり。向きが段ごとに入れ替わるジグザグの段"""
     o = []; j = lambda x, k=.35: x * g.uniform(1 - k, 1 + k)
@@ -232,10 +233,10 @@ def crease_list(g, fam, r):
             v = h + dh * (2 * (i + .5 + g.uniform(-.3, .3)) / n - 1); q = -1 if i % 2 else 1; u = (t + dt * g.uniform(-.35, .35)) * r; l = min(j(ln), 2.2 * dt * r)
             o += [(u - l * .30, v, math.radians(q * j(a0)), l * .75, w, hh, .12), (u + l * .30, v + .2 * dh / n, math.radians(-q * j(a0)), l * .75, j(w, .2), hh * .85, .12)]
     else:
-        n, t0, h0, dt, dh, a0, da, ln, w, h = fam
+        n, t0, h0, dt, dh, a0, da, ln, w, h = fam; wild = n > 1 or not exact
         for _ in range(n):
-            a = a0 + da * g.uniform(-1, 1); a = a + g.choice((-1, 1)) * 55 if g.random() < .12 else a; u, v, l, b = (t0 + dt * g.uniform(-1, 1)) * r, h0 + dh * g.uniform(-1, 1), j(ln), math.radians(a); w_, hh = j(w), j(h); o.append((u, v, b, l, w_, hh, .18))
-            if g.random() < .35: c = b + math.radians(g.choice((-1, 1)) * g.uniform(22, 42)); o.append((u + .15 * l * math.cos(b) + .27 * l * math.cos(c), v + .15 * l * math.sin(b) + .27 * l * math.sin(c), c, l * .55, w_ * .85, hh * .7, .1))   # Y字の枝
+            a = a0 + da * g.uniform(-1, 1); a = a + g.choice((-1, 1)) * 55 if g.random() < .12 and wild else a; u, v, l, b = (t0 + dt * g.uniform(-1, 1)) * r, h0 + dh * g.uniform(-1, 1), j(ln), math.radians(a); w_, hh = j(w), j(h); o.append((u, v, b, l, w_, hh, .18))
+            if g.random() < .35 and wild: c = b + math.radians(g.choice((-1, 1)) * g.uniform(22, 42)); o.append((u + .15 * l * math.cos(b) + .27 * l * math.cos(c), v + .15 * l * math.sin(b) + .27 * l * math.sin(c), c, l * .55, w_ * .85, hh * .7, .1))   # Y字の枝
     return o
 
 
@@ -260,13 +261,13 @@ SEAT = {}                                                        # 縫い目・�
 FLEX = {}                                                        # 服の名前 → (元の点, [(形の名前, 姿勢の信号, ずれ)])
 
 
-def rumple(ob, sets, quiet=None, big=.0012, pose=(), keyed=False, cap=None):
+def rumple(ob, sets, quiet=None, big=.0012, pose=(), keyed=False, cap=None, wave=1.):
     """布のしわを形で付ける(布の計算はしない)。quiet(P)=0～1 の割合で静める(ポケット・縫い目の下)。
     pose=[(信号の名前, sets, relax(P))]: 関節の曲がりで強さが変わるしわ。relax=張って基本のしわが消える割合。4つ目(あれば)=残す割合(深く曲げると布がつぶれる所で、面が裏返るのを防ぐ)。flex() が形(シェイプキー)にする。
-    keyed=True: 基本のしわも形に入れ、元の面は変えない(Bのコートが当たる形を保つ)。cap=外へ出る高さの上限m"""
+    keyed=True: 基本のしわも形に入れ、元の面は変えない(Bのコートが当たる形を保つ)。cap=外へ出る高さの上限m。wave=高さ全部に掛ける割合(細い折り目は fold_sheet の画像で付けるので、形は大きな波だけにして低くする)"""
     P, N = co(ob), nrm(ob); q = 1 - (quiet(P) if quiet else np.zeros(len(P))); lim = (lambda d: np.where(d > 0, cap * np.tanh(d / cap), d)) if cap else (lambda d: d); f = folder(P, [p.vertices[:] for p in ob.data.polygons])
-    d = creases(P, sets) + big * np.array([noise.noise(Vector((p[0] * 17, p[1] * 17, p[2] * 11))) for p in P]); d0 = lim(d * q); B = f(N * d0[:, None]); K = [("base", None, B)] if keyed else []
-    for name, st, relax, *fade in pose: K.append((name, name, (f(N * lim(d0 * (1 - (relax(P) if relax else 0)) + creases(P, st) * q)[:, None]) - B) * (fade[0](P)[:, None] if fade else 1)))
+    d = wave * creases(P, sets) + big * np.array([noise.noise(Vector((p[0] * 17, p[1] * 17, p[2] * 11))) for p in P]); d0 = lim(d * q); B = f(N * d0[:, None]); K = [("base", None, B)] if keyed else []
+    for name, st, relax, *fade in pose: K.append((name, name, (f(N * lim(d0 * (1 - (relax(P) if relax else 0)) + wave * creases(P, st) * q)[:, None]) - B) * (fade[0](P)[:, None] if fade else 1)))
     ob.data.attributes.new("fold", "FLOAT", "POINT").data.foreach_set("value", d0.astype("f4"))
     if not keyed: setco(ob, P + B)
     if K: FLEX[ob.name] = (P if keyed else P + B, K)
@@ -280,6 +281,98 @@ def signal(name):
                          down=(up(Q[0]) + "+" + up(Q[1]), ["upper_arm." + s, "shoulder." + s], -.30, -1.15), reach=(("" if s == "L" else "-") + "asin(max(-1,min(1,2*(q*r-p*s))))", ["upper_arm." + s], .30, 1.30), bend=(ben(Q[0]) + "+" + ben(Q[1]), ["spine", "chest"], .08, .75), twist=(("" if s == "L" else "-") + "(" + tw(Q[0]) + "+" + tw(Q[1]) + ")", ["spine", "chest"], .12, .60))[k]
     if lo > hi: e, lo, hi = f"-({e})", -lo, -hi
     return f"smoothstep({lo},{hi},{e})", b
+
+
+def drive(dr, name, arm):
+    """値を、姿勢の信号で動かす"""
+    e, bs = signal(name); dr.type = "SCRIPTED"; assert len(e) < 256, len(e)
+    for b, q in zip(bs, ("pqrs", "tuvw")):
+        for v, c in zip(q, "WXYZ"): x = dr.variables.new(); x.name = v; x.type = "TRANSFORMS"; t = x.targets[0]; t.id = arm; t.bone_target = b; t.transform_type = "ROT_" + c; t.rotation_mode = "QUATERNION"; t.transform_space = "LOCAL_SPACE"
+    dr.expression = e
+
+
+# ---- 折り目の高さ画像。面の細かさ(約1cm)より細い折れは、形でなく画像で付ける
+FPX, FPAD, FLO, FALL = .00047, .022, .0020, .0100                # 画像の1点の大きさm、ふちの余白m、高さの下の余裕m、画像の0～1にあたる高さm
+
+
+def fold_plan(parts, pages, wide=1.90):
+    """parts=[(種類 T/L/A, 左右, 縦の始め, 終わり)] を1枚に並べる → ([(種類, 左右, 縦の始め, 原点x, 原点y, 1周m)], 幅m, 1枚ぶんの高さm, 枚数)"""
+    o, x, y, h, w = [], 0., 0., 0., 0.
+    for k, s, a, b in parts:
+        per = around(np.zeros((1, 3)), k)[2]; u, v = per + 2 * FPAD, b - a + 2 * FPAD
+        if x + u > wide: x, y, h = 0., y + h, 0.
+        o.append((k, s, a, x, y, per)); x += u; h = max(h, v); w = max(w, x)
+    assert max(w, (y + h) * pages) / FPX <= 4096, "折り目の画像が4096角を超える"; return o, w, y + h, pages
+
+
+def ridge(A, D, x, y, a, l, w, h, g):
+    """折り目を1本引く。稜線は幅2～4mmで鋭く、片側は急に(約4mm)、もう片側は w かけてゆるく落ちる。両端は細く消える。A=高さ(重なりは高い方)、D=急な側の足元のくぼみ"""
+    r = .7 * l + 3 * w; i0, i1, j0, j1 = (int(np.clip(c / FPX, 0, n)) for c, n in ((y - r, A.shape[0]), (y + r, A.shape[0]), (x - r, A.shape[1]), (x + r, A.shape[1])))
+    if i1 <= i0 or j1 <= j0: return
+    Y, X = np.mgrid[i0:i1, j0:j1].astype("f4") * FPX; X -= x; Y -= y; p = (X * math.cos(a) + Y * math.sin(a)) / l * 2; c = Y * math.cos(a) - X * math.sin(a)
+    c = (c - l * (g.uniform(-.13, .13) * (p * p - .33) + g.uniform(.01, .035) * np.sin(g.uniform(2.2, 4.) * p + g.uniform(0, 6.3)))) * g.choice((-1, 1)); k = np.clip(1 - p * p, 0, 1) ** 1.5 * (1 + .22 * np.sin(5.1 * p + g.uniform(0, 6.3))); st = g.uniform(.0030, .0048) * max(1., w / .020) * (1 + 1.8 * (1 - k))   # 真ん中ほど鋭く、端でほどける。幅の広い折り目は急な側もゆるくする(まっすぐな段差に見せない)
+    c0 = np.sqrt(c * c + 1.44e-6) - .0012; f = np.exp(-np.where(c > 0, (c0 / st) ** 1.25, c0 / (w * .8 * (.35 + .65 * k)))); q = np.s_[i0:i1, j0:j1]
+    A[q] = np.maximum(A[q], h * k * np.clip((f - .03) / .97, 0, 1)); D[q] = np.minimum(D[q], -.24 * h * k * np.exp(-((c - 2.7 * st) / (1.1 * st)) ** 2))
+
+
+def fold_image(plan, table, seed):
+    """table=[(種類, 何番の色, [しわの並び])] → 高さm [枚数*高さ, 幅, 3]。色の番号は 0～2=1枚目の赤緑青、3～5=2枚目。1周の継ぎ目は、両側へ同じ線を引く"""
+    rc, W, H, n = plan; hh, ww = round(H / FPX), round(W / FPX); Z = np.zeros((hh * n, ww, 3), "f4")
+    for i, (kind, s, v0, ox, oy, per) in enumerate(rc):
+        x0, y0 = round(ox / FPX), round(oy / FPX); x1 = x0 + round((per + 2 * FPAD) / FPX); y1 = min([round(r[4] / FPX) for r in rc if r[4] > oy + 1e-6] + [hh])
+        for j, (k, ch, fams) in enumerate(table):
+            if k != kind: continue
+            g = np.random.default_rng(seed * 1000 + i * 100 + j); A = np.zeros((y1 - y0, x1 - x0), "f4"); D = np.zeros_like(A)
+            for fam in fams:
+                for u, v, a, l, w, h, _ in crease_list(g, fam, per / 2 / math.pi, True):
+                    L = [(u, v, a, l, w, h)]
+                    if isinstance(fam[0], str) and g.random() < .3: c = a + math.radians(g.choice((-1, 1)) * g.uniform(22, 42)); L.append((u + .1 * l * math.cos(a) + .25 * l * math.cos(c), v + .1 * l * math.sin(a) + .25 * l * math.sin(c), c, l * .5, w * .8, h * .7))   # Y字の枝
+                    if h > .0022:                                # 大きな折り目のまわりの、弱く短い折れ
+                        for e in (-1, 1): d, t, b = e * g.uniform(.6, 1.3) * w, g.uniform(-.3, .3) * l, a + math.radians(g.uniform(-10, 10)); L.append((u + t * math.cos(a) - d * math.sin(a), v + t * math.sin(a) + d * math.cos(a), b, l * g.uniform(.3, .5), w * .55, h * g.uniform(.18, .32)))
+                    for u, v, a, l, w, h in L:
+                        u = (u + per / 2) % per; sd = int(g.integers(1 << 30))
+                        for q in (-per, 0, per): ridge(A, D, u + q + FPAD, v - v0 + FPAD, a, l, w, h, np.random.default_rng(sd))
+            p = ch // 3 * hh; Z[p + y0:p + y1, x0:x1, ch % 3] = A + D
+    return Z
+
+
+def fold_uv(P, F, plan, which):
+    """面の角ごとの、画像の上の位置 0～1。which(面の中心)→部分の番号。角度は面の中でつなげる"""
+    rc, W, H, n = plan; I = np.concatenate([np.asarray(f) for f in F]); m = np.array([len(f) for f in F]); at = np.cumsum(m) - m; fc = np.add.reduceat(P[I], at) / m[:, None]; k = np.repeat(which(fc), m); o = np.zeros((len(I), 2)); first = np.repeat(at, m)
+    for i, (kind, s, v0, ox, oy, per) in enumerate(rc):
+        u, v, _ = around(P[I], kind, s); u = u[first] + (u - u[first] + per / 2) % per - per / 2; q = k == i; o[q] = np.column_stack([(ox + FPAD + u + per / 2) / W, (oy + FPAD + v - v0) / (H * n)])[q]
+    return o
+
+
+def png16(path, A):
+    """16bitのPNG(赤緑青)を書く。A=0～1、行0が下"""
+    h, w = A.shape[:2]; raw = np.zeros((h, 1 + w * 6), "u1"); raw[:, 1:] = (np.clip(A[::-1], 0, 1) * 65535 + .5).astype(">u2").reshape(h, -1).view("u1"); ck = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    with open(path, "wb") as f: f.write(b"\x89PNG\r\n\x1a\n" + ck(b"IHDR", struct.pack(">IIBBBBB", w, h, 16, 2, 0, 0, 0)) + ck(b"IDAT", zlib.compress(raw.tobytes(), 3)) + ck(b"IEND", b""))
+
+
+def fold_sheet(name, mt, arm, obs, plan, table, seed, which, calm, relax, sig, limb_=.192):
+    """折り目の画像を作り、材質 mt と物 obs につなぐ。obs=[(物, 強さ)]、calm(P)→0～1(1=折り目なし)、relax(P)→[n,3] 緑・青・2枚目の赤 の信号で張って、基本の折り目が消える割合。
+    sig=(緑の信号(胴), 緑の信号(腕・脚), 青の信号, 2枚目の赤の信号)。2枚目の緑・青は twist.L と twist.R。L/R は体の左右で切り替える。limb_=これより外を袖とみなす横の位置"""
+    Z = fold_image(plan, table, seed); assert Z.min() > -FLO and Z.max() < FALL - FLO, f"{name}: 高さが画像の範囲を超える {Z.min()} {Z.max()}"; A = (Z + FLO) / FALL; path = os.path.join(tempfile.mkdtemp(), name + ".png"); png16(path, A); im = bpy.data.images.load(path); im.name = name; im.colorspace_settings.name = "Non-Color"; im.use_half_precision = False
+    i = int(A[..., 0].argmax()); r, c = divmod(i, A.shape[1]); assert abs(im.pixels[i * 4] - A[r, c, 0]) < 1e-3, f"{name}: 高さの画像が正しく読めていない"; im.pack()
+    for ob, k in obs:
+        P = co(ob); me = ob.data; l = me.uv_layers.new(name="foldmap"); assert l.name == "foldmap", f"{ob.name}: UVの名前が {l.name} になった"; l.data.foreach_set("uv", fold_uv(P, [p.vertices[:] for p in me.polygons], plan, which).astype("f4").ravel()); me.uv_layers["uv"].active_render = True; me.uv_layers.active = me.uv_layers["uv"]
+        me.attributes.new("foldw", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.column_stack([relax(P), k * (1 - calm(P))]).astype("f4").ravel()); me.attributes.new("foldk", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", np.column_stack([rig.sm(P[:, 0] / .03 + .5), (np.abs(P[:, 0]) > limb_) & (P[:, 2] > 1.2), 0 * P[:, 0]]).astype("f4").ravel())
+    nt = mt.node_tree; N, L = nt.nodes, nt.links; k = NodeOps(nt); b = next(n for n in N if n.type == "BSDF_PRINCIPLED"); uv = N.new("ShaderNodeUVMap"); uv.uv_map = "foldmap"   # UVと点の属性は名前を共有する。rumple の属性 "fold" と同じ名前にすると "fold.001" に変わり、材質が画像の1点だけを読む
+    def page(i):
+        v = N.new("ShaderNodeVectorMath"); v.operation = "ADD"; v.inputs[1].default_value = (0, i / plan[3], 0); L.new(uv.outputs[0], v.inputs[0]); t = N.new("ShaderNodeTexImage"); t.image = im; t.interpolation = "Cubic"; t.extension = "EXTEND"; L.new(v.outputs[0], t.inputs[0]); return [x * FALL - FLO for x in part(t.outputs[0])]
+    def part(s): q = N.new("ShaderNodeSeparateXYZ"); L.new(s, q.inputs[0]); return [Sock(k, x) for x in q.outputs]
+    def attr(nm): q = N.new("ShaderNodeAttribute"); q.attribute_name = nm; return q
+    def val(g): q = N.new("ShaderNodeValue"); q.label = g; drive(q.outputs[0].driver_add("default_value").driver, g, arm); return Sock(k, q.outputs[0])
+    w = attr("foldw"); rx = part(w.outputs["Color"]); side, limb, _ = part(attr("foldk").outputs["Vector"]); lr = lambda g: k.pick(side, val(g + ".L"), val(g + ".R"))
+    s = [lr(sig[1]) if not sig[0] else k.pick(limb, lr(sig[1]), val(sig[0])), lr(sig[2])] + ([lr(sig[3])] if sig[3] else []); base, g1, b1 = page(0); h = g1 * s[0] + b1 * s[1]
+    if sig[3]: r2, g2, b2 = page(1); h = h + r2 * s[2] + g2 * val("twist.L") + b2 * val("twist.R")
+    keep = 1 - k.m("MINIMUM", sum((a * b_ for a, b_ in zip(rx[1:], s[1:])), rx[0] * s[0]), 1.); h = (h + base * keep) * Sock(k, w.outputs["Alpha"])
+    for x, t in ((h, "fold_h"), (base, "fold_base"), (keep, "fold_keep")): x.o.node.label = t   # t_fold.py が探す目印
+    first = [n for n in N if n.type == "BUMP" and not n.inputs["Normal"].is_linked]; assert len(first) == 1, "布目の前に折り目を入れる所が1つに決まらない"
+    q = N.new("ShaderNodeBump"); q.inputs["Strength"].default_value = 1.; q.inputs["Distance"].default_value = 1.; L.new(h.o, q.inputs["Height"]); L.new(q.outputs[0], first[0].inputs["Normal"])
+    tone = 1 + k.m("MAXIMUM", k.m("MINIMUM", h * 400., 0.), -.20) + k.m("MINIMUM", k.m("MAXIMUM", h * 30., 0.), .07); c = b.inputs["Base Color"]; src = c.links[0].from_socket; v = N.new("ShaderNodeVectorMath"); v.operation = "SCALE"; L.new(src, v.inputs[0]); L.new(tone.o, v.inputs["Scale"]); L.new(v.outputs[0], c)   # 谷に弱い陰、稜線はすれてわずかに明るい
+    return Z
 
 
 def cling(ob, Q):
@@ -344,10 +437,7 @@ def flex(obs, arm, warp=None):
         for n, g, d in K:
             k = ob.shape_key_add(name=n, from_mix=False); k.data.foreach_set("co", np.asarray(warp(P + d) if warp else P + d, "f4").ravel()); k.slider_min, k.slider_max = 0., 1.; k.value = 1. if g is None else 0.
             if g is None: continue
-            e, bs = signal(g); dr = k.driver_add("value").driver; dr.type = "SCRIPTED"
-            for b, q in zip(bs, ("pqrs", "tuvw")):
-                for v, c in zip(q, "WXYZ"): x = dr.variables.new(); x.name = v; x.type = "TRANSFORMS"; t = x.targets[0]; t.id = arm; t.bone_target = b; t.transform_type = "ROT_" + c; t.rotation_mode = "QUATERNION"; t.transform_space = "LOCAL_SPACE"
-            assert len(e) < 256, len(e); dr.expression = e
+            drive(k.driver_add("value").driver, g, arm)
     FLEX.clear(); HANG.clear(); SEAT.clear()
 
 

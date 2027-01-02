@@ -82,14 +82,18 @@ class Char:
 
     def pose(s, u, t, clip, t0=0., at=(0, 0), yaw=0., mic=None, face=None, hd=0., path=None, tilt=(0, 0), ride=None, fist="", hold=None, still=True, level=None, raw=False, **_):
         """clip=picks.json のキー、t0=カットの頭で動きの何秒目か、at=そのときの立ち位置、path(u)=位置の上書き、hold=その秒で動きを止める、ride(t)=乗っている物の動き、hd=動き自体の向きのずれ"""
-        c = s.clips.get(clip) or s.clips.setdefault(clip, AM.load_kimodo(str(H.parent / PICK[clip]))); R = s.R; f = c.at(max(0., min(t0 + u, hold or 1e9, c.dur))); r0 = c.at(t0)["hips"]; f["hips"] = f["hips"] - Vector((r0.x, r0.y, 0)); p = A_(path(u)) if path else A_(at)
-        if path: f["hips"].x = f["hips"].y = 0
-        W, hips, P = R.pose(c, f); z = p[2] if len(p) > 2 else ab.ground(p[0], p[1]) if t >= 153.5 else .0
+        c = s.clips.get(clip) or s.clips.setdefault(clip, AM.load_kimodo(str(H.parent / PICK[clip]))); R = s.R; T_ = lambda v: max(0., min(t0 + v, hold or 1e9, c.dur)); f = c.at(T_(u)); p = A_(path(u)) if path else A_(at); u0 = 0.
+        if path:      # 置き場所が動いている間は動きの側の移動を消し、止まっている間はそのまま使う(足が滑らない)
+            u0 = u
+            while u0 > min(0., u) + 1e-6 and abs(A_(path(u0 - 1 / 30))[:2] - p[:2]).max() < 1e-4: u0 = max(u0 - 1 / 30, min(0., u))
+        r0 = c.at(T_(u0))["hips"]; f["hips"] = f["hips"] - Vector((r0.x, r0.y, 0)); W, hips, P = R.pose(c, f); k = (clip, fist)
+        if not hasattr(s, "sh"): s.sh = AM.shell([o for o in s.obs if o.type == "MESH" and "coat" not in o], R); s.gr = {}
+        g = s.gr.get(k) or s.gr.setdefault(k, AM.Ground(R, s.sh, c, fist, CURL["fist"])); hips = hips + Vector((0, 0, g.at(W, P, T_(u) * c.fps, min(1., (u - u0) * 5) if u0 > min(0., u) + 1e-6 else 1.))); z = p[2] if len(p) > 2 else ab.ground(p[0], p[1]) if t >= 153.5 else .0
         if level is not None: HA.level_head(R, W, P, level)
         s.arm.location = (p[0], p[1], z); s.arm.rotation_euler = (math.radians(tilt[0]), math.radians(tilt[1]), math.radians(yaw - hd)); bpy.context.view_layer.update()
         if ride: s.arm.matrix_world = Matrix(ride(t)) @ s.arm.matrix_world.copy()
         for q in fist: HA.fingers(R, W, P, q, CURL["fist"], 1.)
-        if s.who == "B": grip(s, W, P, mic)
+        if s.who == "B": n = SEC[int(np.searchsorted(list(START.values()), t + 1e-6, "right")) - 1]; s.cut = g, T_(0) * c.fps, T_(n) * c.fps, T_(u) * c.fps, r0; grip(s, W, P, mic)
         R.apply(W, hips); bpy.context.view_layer.update()
         if raw: return sew.grab(s.arm)
         head_bl.express(s.O, **(face or {}))
@@ -117,17 +121,14 @@ def stand(at, axis=(0, 0, 1)): MIC.matrix_world = Matrix.Translation(at) @ UP.ro
 
 
 def grip(s, W, P, mic):
-    """マイクスタンド。"L"/"R"=片手で立てて持つ、"both"=両手を重ねる、"handR"=手の動きについていく、("stuck",x,y,傾き)=刺さったまま。("L",前へ,上へ,軸)で位置と傾き"""
+    """マイクスタンド。"L"/"R"=片手で立てて持つ、"both"=両手を重ねる、"handR"=手の動きについていく、("stuck",x,y,傾き)=刺さったまま。("L",前へ,上へ,軸)で位置と傾き。置き場は AM.stand が1カット分まとめて決める"""
     if mic is None: return
-    R, S = s.R, s.S; m, *a = mic if isinstance(mic, tuple) else (mic,)
+    m, *a = mic if isinstance(mic, tuple) else (mic,)
     if m == "stuck": x, y, ax = a; return stand((x, y, ab.ground(x, y) + 1.0), ax)
-    F = W["hips"] @ Vector((0, -1, 0)); F.z = 0; F.normalize(); L = UP.cross(F); sc = lambda d: 1 if d == "L" else -1; G = lambda d: (R.head["middle1." + d] - R.head["hand." + d]).length - .012
-    if m.startswith("hand"):
-        d = m[-1]; q = W["hand." + d]; al = q @ (R.head["middle1." + d] - R.head["hand." + d]).normalized(); c = P["hand." + d] + al * G(d) - q @ UP * .036; HA.fingers(R, W, P, d, CURL["grip"], 1.); c.z = max(c.z, 1.016 / S); return stand(s.arm.matrix_world @ c)
-    fwd, z, ax = (a + [None] * 3)[:3]; h = P["hips"]; both = m == "both"; c = Vector((h.x, h.y, z or 1.016 / S)) + F * (fwd or (.30 if both else .31)) + (Vector() if both else L * sc(m) * .29); ax = (F * ax[0] + UP * ax[1]).normalized() if ax else UP
-    for d in "LR" if both else m:
-        k = sc(d); palm = -L * k; al = (F + palm * (.35 if both else 0) - UP * .12).normalized(); g = c + ax * (.034 - .05 * k if both else 0); palm = (palm - al * palm.dot(al)).normalized(); HA.arm(R, W, P, d, g - al * G(d) - palm * .036, HA.hand_rot(R, d, al, palm), L * k * .5 - F * .3 - UP); HA.fingers(R, W, P, d, CURL["grip"], 1.)
-    w = s.arm.matrix_world; stand(w @ c, w.to_3x3() @ ax)
+    g, lo, hi, x, r0 = s.cut; i, j = int(lo), max(int(lo) + 1, math.ceil(hi)); k = (id(g), i, j, mic); B, ax, h = s.gr.get(k) or s.gr.setdefault(k, AM.stand(g.way[i:j + 1], m, *a)); x = min(max(x - i, 0.), len(B) - 1.); n = min(int(x), len(B) - 2); at = lambda v: v[n] + (v[n + 1] - v[n]) * (x - n)
+    b = Vector(at(B)) - Vector((r0.x, r0.y, 0)); ax = Vector(ax); h = float(at(h)); F = W["hips"] @ Vector((0, -1, 0)); F.z = 0; F.normalize()
+    for d in "LR" if m == "both" else m[-1]: HA.hold(s.R, W, P, d, b + ax * (h + (.034 - .05 * (1 if d == "L" else -1) if m == "both" else 0)), ax, F)
+    w = s.arm.matrix_world; stand(w @ (b + ax * 1.016), w.to_3x3() @ ax)
 
 
 # ---------------------------------------------------------------- 車・標識(街のモデルは止まったままなので、ここで動かす)
@@ -346,7 +347,7 @@ D = {  # k=決めコマ(カット内の秒)
  "c69": dict(k=3.2, A=P("c12", 0, aD, 90), B=P("c69", 0, yaw=-90, mic="L", path=lambda u: (3.4 - 2.4 * math.floor(u / 1.2), 0)), cam=((-11.3, -1.5, 1.72), (-3, .2, 1.25), 36), fx=e69),
  "c70": dict(k=2.3, A=P("c70", 0, aD, 90, fist="R"), B=P("c12", 0, bD, -90, mic="L"), cam=SIDE, fx=e70),
  "c71": dict(k=1.5, A=P("c70", 2.3, aD, 90, fist="R", hold=3.), B=P("c12", 0, bD, -90, mic="L"), cam=((-11.6, -2.6, .55), (-6.9, 0, .95), 40), fx=e70),
- "c72": dict(k=.95, A=P("c72_0", 0, aD, 90, fist="R"), B=P("c72_1", 0, bD, -90, mic="handR"), cam=SIDE, fx=e72),
+ "c72": dict(k=.95, A=P("c72_0", 0, aD, 90, fist="R"), B=P("c72_1", 0, (-6.9, 0), -90, mic="handR"), cam=SIDE, fx=e72),
  "c73": dict(k=1.8, A=P("c72_0", .9, aD, 90, hold=1., fist="R"), B=P("c73", 0, bD, -90, mic=("stuck", -7.3, 0, (.08, 0, 1))), cam=((-5.4, -3.6, 1.5), (-7.5, 0, .62), 32), fx=e73),
  "c74": dict(k=1.6, A=P("c74", 0, aD, 90), B=P("c12", 0, bD, -90, mic=("stuck", -7.3, 0, (.08, 0, 1))), cam=((-7.2, -7, 1.4), (-8.3, 0, 1.3), 27), fx=e74),
  "c75": dict(k=2.4, A=P("c75", 0, aD, 90), B=P("c12", 1, bD, -90, mic=("stuck", -7.3, 0, (.08, 0, 1))), cam=((-6.6, -5, .7), (-8.9, 0, .95), 30), fx=e75),
