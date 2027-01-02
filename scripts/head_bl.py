@@ -41,7 +41,7 @@ def eye_mats(lk):
     for p, c in ((.62, c1), (.88, tuple(v * .55 for v in c1)), (.97, tuple(v * .22 for v in c1)), (1.06, (.33, .27, .25)), (1.2, (.70, .66, .64))):
         if p <= 1: q = e.new(p); q.color = (*c, 1)
     ir = mix(mth("MULTIPLY", fib, .9), rp.outputs[0], mix(1., rp.outputs[0], (2.1, 2., 1.9, 1), "MULTIPLY")); ver = N("TexNoise", {"Vector": co, "Scale": 260., "Detail": 7., "Distortion": 1.5}).outputs[0]; far = mth("DIVIDE", mth("SUBTRACT", r, 1.), 1.1, clamp=True)
-    wh = mix(mth("MULTIPLY", mth("SUBTRACT", ver, .56), mth("MULTIPLY", far, 5.), clamp=True), mix(far, (.74, .70, .68, 1), (.62, .48, .45, 1)), (.42, .10, .08, 1)); c = mix(mth("DIVIDE", mth("SUBTRACT", r, .95), .12, clamp=True), ir, wh)
+    wh = mix(mth("MULTIPLY", mth("SUBTRACT", ver, .56), mth("MULTIPLY", far, 5.), clamp=True), mix(far, (.47, .435, .42, 1), (.40, .29, .27, 1)), (.42, .10, .08, 1)); c = mix(mth("DIVIDE", mth("SUBTRACT", r, .95), .12, clamp=True), ir, wh)
     sm = mth("DIVIDE", mth("SUBTRACT", r, .95), .12, clamp=True)                # 白目だけ1。虹彩に光沢とにじみを入れると灰色にくもる
     b = N("BsdfPrincipled", {"Base Color": c, "Roughness": .28, "Specular IOR Level": mth("MULTIPLY", sm, .5), "Subsurface Weight": mth("MULTIPLY", sm, .25), "Subsurface Scale": .0012, "Subsurface Radius": (1., .5, .4)})
     dx, dz = mth("ADD", s[0], .0020), mth("SUBTRACT", s[2], .0024); dot = mth("LESS_THAN", mth("SQRT", mth("ADD", mth("MULTIPLY", dx, dx), mth("MULTIPLY", dz, dz))), .00085)   # 暗い場面でも瞳が穴に見えないよう、小さな光の点を置く

@@ -39,10 +39,10 @@ ok=pos[...,2]>0; PX,PY=(a.astype(np.float32) for a in px(pos[...,0],pos[...,1],p
 face=ss((-pos[...,3]-.35)/.3)*ss((-pos[...,1]-.045)/.02)*ok; m=np.clip(S(E),0,1)*face; fm=face*(pos[...,2]>1.55)
 AP,AW,AL=(float(v) for v in (sys.argv[4:7] or (17000,14000,8500)))      # 65535=2mm
 dh=m*(AP*S(pore)+AW*S(wr-G(wr,9)))-AL*S(Z)*fm; h2=h+dh
-hue=W/np.maximum(L[...,None],12); hue=hue-G(hue,14); red=np.clip(hue[...,2]-hue.mean(-1),0,.10); c=m[...,None]*(.35*S(pore)[...,None]+S(red)[...,None]*np.array([-.9,-.7,.5],np.float32)); c=c-(S(np.clip(Z,0,1))*fm)[...,None]*np.array([.12,.10,.05],np.float32)      # 赤みだけ移す(元画像のテカりの白を移すと、灰緑に濁る)
+hue=W/np.maximum(L[...,None],12); hue=hue-G(hue,14); red=np.clip(hue[...,2]-hue.mean(-1),0,.10); c=m[...,None]*(.35*S(pore)[...,None]+S(red)[...,None]*np.array([-.9,-.7,.5],np.float32)); c=c-(S(np.clip(Z,0,1))*fm)[...,None]*np.array([.095,.085,.065],np.float32)      # 赤みだけ移す(元画像のテカりの白を移すと、灰緑に濁る)
 yy,xx=np.mgrid[:E.shape[0],:E.shape[1]].astype(np.float32); el=lambda x,y,a,b: np.clip(1.6-1.6*((xx-x)**2/a**2+(yy-y)**2/b**2),0,1)      # ひげのそり跡: 鼻の下・あご・あごの横(薄く)
 st=S(G(np.maximum(np.maximum(el(511,614,66,24),el(512,732,72,52)),.5*el(512,715,150,95)*(yy>655)),5))*m; dots=G((np.random.default_rng(7).random(st.shape)<.035).astype(np.float32),.7)*3
-c=c+st[...,None]*np.array([-.01,-.055,-.10],np.float32)-(st*dots)[...,None]*.20
+c=c+st[...,None]*np.array([-.005,-.028,-.050],np.float32)-(st*dots)[...,None]*.16
 col2=col*(1+np.clip(c,-.3,.3))
 for e,a,t_ in (('_h',h2,np.uint16),('_col',col2,np.uint8)): cv2.imencode('.png',np.clip(a,0,np.iinfo(t_).max).astype(t_))[1].tofile(dst+e+'.png')
 shutil.copy(src+'.npz',dst+'.npz'); print('流れ px',abs(f).mean().round(2),abs(f).max().round(1),'向き',(vn[:int(D['n']),1][V[:int(D['n']),1]<-.1]).mean().round(2),'使う画素',int((m>.5).sum()),'凹凸 mm 99%',(np.percentile(abs(dh[m>.5]),99)/65535*2).round(3),'皺の深さ mm',(AL*S(Z)*fm).max()/65535*2)

@@ -3,7 +3,7 @@ import json, pathlib
 import numpy as np
 import hair
 P = json.loads((pathlib.Path(__file__).parent / "head_a_shape.json").read_text())
-LOOK = dict(skin=(.50, .285, .185), blush=(.50, .20, .13), shade=(.25, .14, .10), lip=(.42, .175, .15), beard=.55, iris=((.060, .027, .013), (.022, .010, .006)), brow_col=(.042, .028, .020), under=.22,
+LOOK = dict(skin=(.50, .285, .185), blush=(.50, .20, .13), shade=(.25, .14, .10), lip=(.42, .175, .15), beard=.55, iris=((.045, .020, .010), (.018, .008, .005)), brow_col=(.042, .028, .020), under=.22,
             brow_line=[(.0105, 1.6890, .0062), (.0180, 1.6918, .0080), (.0300, 1.6968, .0076), (.0400, 1.7000, .0058), (.0475, 1.6992, .0036), (.0530, 1.6962, .0016)], brow_n=1750, brow_len=.0062)
 GIRTH = 1.
 REST = dict(brow_down=.3)
@@ -52,8 +52,8 @@ def strands(h, seed=5, n=3600, per=30):
         way = A(way); u = np.r_[0, np.cumsum(np.linalg.norm(np.diff(way, axis=0), axis=1))]; L = A([np.prod([(t - u[b] / u[-1]) / ((u[a] - u[b]) / u[-1]) for b in range(4) if b != a], axis=0) for a in range(4)]); xz = L.T @ way
         near = [((Q[:, [0, 2]] - q) ** 2).sum(1) < .005 ** 2 for q in xz]; y = A([np.percentile(Q[b, 1], 4) if b.sum() > 20 else np.nan for b in near]); ok = np.isfinite(y); y = np.interp(t, t[ok], y[ok]); y = np.convolve(np.pad(y, 3, "edge"), np.ones(7) / 7, "valid") - .0020
         r = V[fr[((V[fr][:, [0, 2]] - xz[0]) ** 2).sum(1).argmin()], 1]; y = y + (r - y[0]) * np.clip(1 - t / .22, 0, 1) ** 2; c0 = np.stack([xz[:, 0], y, xz[:, 1]], 1); o = g.normal(0, 1, (m, 1, 3)) * (1, .45, 1) * wd; fan = (.55 + .45 * t + .5 * t ** 3)[None, :, None]; e = t[None, :, None] * g.uniform(.72, 1., (m, 1, 1)) * 15
-        c0 = c0 + o * fan + g.normal(0, .0016, (m, 1, 3)) * np.sin(t * np.pi)[None, :, None]; i0 = np.minimum(e.astype(int), 14); C.append(np.take_along_axis(c0, i0.repeat(3, 2), 1) * (1 - e + i0) + np.take_along_axis(c0, i0.repeat(3, 2) + 1, 1) * (e - i0)); tone.append(g.uniform(.5, 1., m))
-    C = np.concatenate(C); tone = np.tile(np.concatenate(tone), 7); C = np.concatenate([C + g.normal(0, 1, (len(C), 1, 3)) * (.0008, .0008, .0008) for _ in range(7)]); dark = g.random(len(C)) < .32; C[dark] += (0, .0006, 0); S2, o2 = hair.strands(C, np.tile(hair.U(A((.1, -1, .4))), (len(C), 1)), 20, g.uniform(.0005, .0013, len(C)), g, taper=.35, frizz=.0014, stray=.06, lenj=.5, flat=.4); c2 = np.where(dark[o2], 0., tone[o2] * g.uniform(.8, 1., len(S2)))
+        c0 = c0 + o * fan + g.normal(0, .0016, (m, 1, 3)) * np.sin(t * np.pi)[None, :, None]; i0 = np.minimum(e.astype(int), 14); C.append(np.take_along_axis(c0, i0.repeat(3, 2), 1) * (1 - e + i0) + np.take_along_axis(c0, i0.repeat(3, 2) + 1, 1) * (e - i0)); tone.append(g.uniform(.75, 1., m))
+    C = np.concatenate(C); tone = np.tile(np.concatenate(tone), 7); C = np.concatenate([C + g.normal(0, 1, (len(C), 1, 3)) * (.0008, .0008, .0008) for _ in range(7)]); dark = g.random(len(C)) < .12; C[dark] += (0, .0006, 0); S2, o2 = hair.strands(C, np.tile(hair.U(A((.1, -1, .4))), (len(C), 1)), 20, g.uniform(.0005, .0013, len(C)), g, taper=.35, frizz=.0014, stray=.06, lenj=.5, flat=.4); c2 = np.where(dark[o2], 0., tone[o2] * g.uniform(.8, 1., len(S2)))
     S = np.concatenate([S, S2, S3, S4, S5]); c = np.r_[c, c2, np.zeros(len(S3) + len(S4) + len(S5))]; q = S[:, [9, 12, 15]].reshape(-1, 3); i = np.nonzero((q[:, 1] > -.012) & (q[:, 1] < .035) & (q[:, 2] < 1.680))[0]; j = sk.near(q[i]); bad = (((q[i] - V[j]) * sk.N[j]).sum(1) > .0045) | (E.rear(q[i]) * E.d(q[i]) < -.011); ok = np.ones(len(S), bool); ok[i[bad] // 3] = False; S, c = S[ok], c[ok]   # 耳のうしろで宙に浮く毛を捨てる
     z = S[..., 2]; top = V[:, 2].max() + .052; S[..., 2] = np.where(z > top, top + .4 * (z - top), z)   # 1束だけ高く立つのをおさえる
     return S, c

@@ -65,6 +65,12 @@ def build(who, lk, base="base", seed=3, rest=None):
     u, w = np.meshgrid(np.linspace(.05, np.pi - .05, 10), np.arange(14) / 14 * 2 * np.pi, indexing="ij"); ps = []
     for i, r_, sx in ((0, (.0032, .0028, .0024), 1),): a, q = M.patch(np.stack([np.sin(u) * np.cos(w), -np.cos(u), np.sin(u) * np.sin(w)], -1) * r_ + V[E[i]] + (sx * .0018, .0040, 0)); ps.append((a, [j[::-1] for j in q]))
     O["caruncle"] = mesh("caruncle", *M.mirror(*M.join(ps)), plain("caruncle", (.52, .19, .16), .22))
+    def conj(P):                                                            # 結膜: まぶたの縁から眼球の奥へ張る膜。目尻・目頭のすき間をふさぐ
+        out = []
+        for X in (P, P[L] * (-1, 1, 1)):
+            r0 = X[E]; w_ = np.clip(abs(r0[:, :1] - c[0]) / .013, 0, 1) ** 4; r0 = r0 + (0, 1, 0) * (.0012 - .0009 * w_); mid = (c[0], c[1] - .004, c[2]); r1 = r0 + (np.array(mid) - r0) * (.40, 0, .40) + (0, .0030, 0); r2 = np.tile(mid, (64, 1)); v = np.concatenate([r0, (r0 + r1) / 2, r1, r2]); h2 = ((v[:, [0, 2]] - (c[0], c[2])) ** 2).sum(1); v[:, 1] = np.maximum(v[:, 1], np.where(h2 < .0119 ** 2, c[1] + .0005 - np.sqrt(np.maximum(.0122 ** 2 - h2, 0)), -9)); f = [(a * 64 + j, a * 64 + (j + 1) % 64, a * 64 + 64 + (j + 1) % 64, a * 64 + 64 + j) for a in (0, 1, 2) for j in range(64)]; out.append((v, f) if X is P else (v * (-1, 1, 1), [q[::-1] for q in f]))
+        return M.join(out)
+    O["conj"] = mesh("conj", *conj(V[:n]), plain("conj", (.46, .24, .21), .25)); keyed(O["conj"], lambda k: conj(V[:n] + keys[k])[0])
     mt = {"teeth": plain("teeth", (.76, .68, .57), .45, .5), "gum": plain("gum", (.42, .09, .08), .25), "tongue": plain("tongue", (.60, .21, .19), .35, .5, .5)}; seam = V[int(D["mouth_ring"][0])]; T0 = M.teeth(True)[0][0]; off = np.array((0, seam[1] + .0035 - T0[:, 1].min(), seam[2] - .0004 - T0[:, 2].min()))
     parts = [(f"{a}_{'du'[up]}", p, a, up) for up in (True, False) for a, p in zip(("teeth", "gum"), M.teeth(up))] + [("tongue", M.tongue(), "tongue", False)]
     for nm, (v, f), k, up in parts:
