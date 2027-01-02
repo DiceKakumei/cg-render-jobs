@@ -403,7 +403,7 @@ def frame(c, u):
     d = D[c]; cm = d["cam"]; move = callable(cm) and not hasattr(cm, "fix")
     if c not in CAMS and not move and u != d["k"]: CAMS[c] = None; frame(c, d["k"])
     t = START[c] + u; ab.pose(t); props(t); fx.grain.default_value = 1.
-    HORN.hide_render = FIG.hide_render = True
+    HORN.hide_render = FIG.hide_render = True; sc.view_settings.exposure = 1.1 + next((e for a, b, e in ((31, 34, .4), (47, 54, .55), (67, 79, .6), (81, 84, .5)) if a <= int(c[1:]) <= b), 0.)      # 停電した幕は暗部が沈むので露出を上げる
     for w, s in CH.items():
         s.show(w in d)
         if w in d:
@@ -429,7 +429,7 @@ CH = {w: Char(w) for w in "AB"}; fx = X.Stage(); LIT = bpy.data.collections.new(
 for w in "AB":
     L_ = bpy.data.collections.new("LIT_" + w); [L_.objects.link(o) for o in [*CH[w].all, *(MICS if w == "B" else ())]]
     for n, col in (("KEY_" + w, (1, .93, .85)), ("RIM_" + w, (.72, .84, 1))): o = bpy.data.objects.new(n, bpy.data.lights.new(n, "AREA")); o.data.color = col; o.light_linking.receiver_collection = L_; o.visible_camera = False; sc.collection.objects.link(o); KEYS[w].append(o)
-V_, F_, _ = X.giant((0, 0, -1.1), 2.2, 1., .75, 0); F_ = [f for f in F_ if min(V_[int(i)][2] for i in f) > .3]; FIG = bpy.data.objects.new("FIG", bpy.data.meshes.new("FIG")); FIG.data.from_pydata(np.asarray(V_).tolist(), [], [tuple(map(int, f)) for f in F_]); sc.collection.objects.link(FIG); FIG.hide_render = True; FIG.visible_camera = FIG.visible_glossy = FIG.visible_diffuse = False      # c08: 壁にだけ影を落とす、角のある人影
+V_, F_, _ = X.giant((0, 0, -.35), 1.25, 1., .75, 0); F_ = [f for f in F_ if min(V_[int(i)][2] for i in f) > .3]; FIG = bpy.data.objects.new("FIG", bpy.data.meshes.new("FIG")); FIG.data.from_pydata(np.asarray(V_).tolist(), [], [tuple(map(int, f)) for f in F_]); sc.collection.objects.link(FIG); FIG.hide_render = True; FIG.visible_camera = FIG.visible_glossy = FIG.visible_diffuse = False      # c08: 壁にだけ影を落とす、角のある人影
 HORN = bpy.data.objects.new("HORN", bpy.data.lights.new("HORN", "POINT")); HORN.location = (-1.6, -1.5, .25); HORN.data.shadow_soft_size = .01; HORN.data.color = (.42, .64, 1); sc.collection.objects.link(HORN)      # c08: 角の影だけを壁に落とす光。人物は照らさない
 NOT = bpy.data.collections.new("NOT"); NOT.children.link(LIT); NOT.collection_children[0].light_linking.link_state = "EXCLUDE"; HORN.light_linking.receiver_collection = NOT
 print("組み立て", round(time.time() - t0), "秒", flush=True); out = pathlib.Path("out").resolve(); out.mkdir(exist_ok=True)
