@@ -197,16 +197,33 @@ def bare(arm, core, X, s):
     return float(np.mean(r)) if r else 0.
 
 
+def pierce(arm, core, X, s):
+    """手袋の点のうち、ひじ→手首→指の骨→その点 とたどる途中で布を横切る(布の外へ突き抜けている)割合。布の端より外に出ている手は、途中で布を横切らないので0"""
+    PB = arm.pose.bones; t = BVHTree.FromPolygons(np.asarray(X, float).tolist(), [p.vertices[:] for p in core.data.polygons]); g = bpy.data.objects["B_gloves"]; nm = [v.name for v in g.vertex_groups]; N = {f"forearm.{s}": False}; r = []
+    def hit(a, b): return (b - a).length > 1e-6 and t.ray_cast(a, b - a, (b - a).length)[0] is not None
+    def way(n):                                                 # 骨 n の頭までに、布を横切ったか
+        if n not in N: q = PB[n].parent; N[n] = way(q.name) or hit(q.head, PB[n].head)
+        return N[n]
+    for v, q in zip(g.data.vertices, sew.ev(g)):
+        W = [(e.weight, nm[e.group]) for e in v.groups if nm[e.group].endswith("." + s) and nm[e.group] in PB]
+        if not W or v.co.x * (1 if s == "L" else -1) < 0: continue
+        n = max(W)[1]; b = PB[n]; q = Vector(q); u = b.tail - b.head; c = b.head + u * min(1., max(0., (q - b.head).dot(u) / u.length_squared)); r.append(way(n) or hit(b.head, c) or hit(c, q))
+    return float(np.mean(r))
+
+
+def see(arm, core, X, up="", say=""):
+    """今の姿勢で、布 X の外へ出てしまっている ひじ(bare。上げた腕は除く)と 手(pierce)の割合を出力し、最大を返す"""
+    e, h = {s: round(bare(arm, core, X, s), 2) for s in "LR" if s not in up}, {s: round(pierce(arm, core, X, s), 2) for s in "LR"}; print("@ひじの見え", e, "@手の突き抜け", h, say); return max(*e.values(), *h.values(), 0.)
+
+
 def bake(arm, poses, path, f0=1, run=24, hands=True, up=""):
     """1カットぶんのコートを計算して焼く。poses=[sew.grab(arm)...](1コマ1つ)。hands=False は手との当たりを外す(歩き・走り)。up="L"・"R"・"LR": 横へ上げる腕。その腕の上に布を乗せて留める"""
-    via = gate(arm, poses[0]) if hands and not up else {}; c, hold = lift(arm, up) if up else (bpy.data.objects["core_B_coat"], lambda: None); arms = "LR" if hands and not up else ""; best = None
-    for run_, q, wide in ((max(run, 32) if via else run, 8, False), (48, 16, False), (48, 16, True))[:3 if via else 2]:   # ひじが布を素通りしたら、細かく・ゆっくり、次に前から回して、計算し直す
+    via = gate(arm, poses[0]) if hands and not up else {}; c, hold = lift(arm, up) if up else (bpy.data.objects["core_B_coat"], lambda: None); best = None
+    for run_, q, wide in ((max(run, 32) if via else run, 8, False), (48, 16, False), (48, 16, True))[:3 if via else 2]:   # ひじや手が布を突き抜けたら、細かく・ゆっくり、次に前から回して、計算し直す
         if wide: via = gate(arm, poses[0], True)
-        X = sew.bake(arm, c, COLS if hands else COLS[:2], poses, start(arm), f0, None, run_, q, follow=lambda: (pad(arm), hold()), via=via); e = {s: 0. for s in arms}
-        for i in sorted({0, len(poses) // 2, len(poses) - 1}) if arms else ():
-            sew.blend(arm, {}, poses[i], 1.); bpy.context.view_layer.update(); e = {s: max(e[s], bare(arm, c, X[i], s)) for s in arms}
-        if arms: print("@ひじの見え 助走", run_, "細かさ", q, "前から回す" if wide else "", {s: round(x, 2) for s, x in e.items()})
-        m = max(e.values(), default=0.)
+        X = sew.bake(arm, c, COLS if hands else COLS[:2], poses, start(arm), f0, None, run_, q, follow=lambda: (pad(arm), hold()), via=via); m = 0.
+        for i in sorted({0, len(poses) // 2, len(poses) - 1}) if hands else ():
+            sew.blend(arm, {}, poses[i], 1.); bpy.context.view_layer.update(); m = max(m, see(arm, c, X[i], up, f"コマ {i} 助走 {run_} 細かさ {q}" + " 前から回す" * wide))
         if best is None or m < best[0]: best = (m, X)
         if m <= .05: break
     if path: np.savez_compressed(path, f0=f0, core=best[1])

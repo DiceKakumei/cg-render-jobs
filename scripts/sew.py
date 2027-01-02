@@ -160,18 +160,26 @@ def make(ob, arm, m, pose, fab="wool", warp=None, unwarp=None, pad=(), stiff=Non
 
 
 # ---- 肩で留めて垂らす布(Bのコート)。えりぐりと肩だけ骨に留め、下は布の計算。着ている服の外側に当てる
-def outer(names, arm, ratio=.15):
-    """当たりの相手: 着ている服の外側の面だけを粗くした写し(見た目の部品は変えない)"""
+def outer(names, arm, poses, ratio=.15):
+    """当たりの相手: 着ている服の外側の面だけを粗くした写し(見た目の部品は変えない)。poses=手の塊を作る姿勢(指の曲がりを全部包む)"""
     import bmesh
-    out = []
+    out, L = [], {"L": [], "R": []}
+    for g in (bpy.data.objects[n] for n in names if n.endswith("gloves")):   # 手の点を手の骨から見た位置で集める。姿勢を動かすので、当たりの相手を作る前に済ませて元へ戻す
+        x = C.co(g)[:, 0]; M0 = [b.matrix_basis.copy() for b in arm.pose.bones]
+        for p in poses:
+            blend(arm, {}, p, 1.); bpy.context.view_layer.update(); V = ev(g)
+            for s, k in (("L", 1), ("R", -1)): b = arm.pose.bones[f"hand.{s}"]; I = b.bone.matrix_local @ b.matrix.inverted(); L[s] += [(I @ Vector(v))[:] for v in V[x * k > 0]]
+        for b, M in zip(arm.pose.bones, M0): b.matrix_basis = M
+        bpy.context.view_layer.update()
     for nm in names:
         a = bpy.data.objects[nm]; o = a.copy(); o.data = a.data.copy(); o.name = "col_" + nm; bpy.context.scene.collection.objects.link(o); P = C.co(o); n = len(P) // 2
         if nm.endswith(("jacket", "slacks")):                    # 厚みの付いた服: 前半と後半の点が内と外の殻。外だけ残す
             big = [np.linalg.norm(Q - P.mean(0), axis=1).mean() for Q in (P[:n], P[n:])]; off = range(n, 2 * n) if big[0] > big[1] else range(n); bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.verts[k] for k in off], context="VERTS"); bm.to_mesh(o.data); bm.free()
-        if nm.endswith("gloves"):                                # 指の間に布がはさまるので、片手ずつ指ごと包む1つの塊にする
-            bm = bmesh.new(); bm.from_mesh(o.data); L = [[v for v in bm.verts if v.co.x * s > 0] for s in (1, -1)]; bmesh.ops.delete(bm, geom=list(bm.edges), context="EDGES_FACES")
-            for vs in L: bmesh.ops.convex_hull(bm, input=vs)
-            bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS"); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free()
+        if nm.endswith("gloves"):                                # 指の間に布がはさまるので、片手ずつ指ごと包む1つの塊にして、手の骨だけに付ける。休止の形(指を伸ばした手)で包むと、指を曲げたとき塊がゆがみ、親指が2〜3cmはみ出して布を突き抜ける
+            bm = bmesh.new()
+            for Q in L.values(): bmesh.ops.convex_hull(bm, input=[bm.verts.new(v) for v in np.unique(np.round(Q, 5), axis=0)])   # 同じ姿勢が続くと点が重なるので、1つにする
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS"); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free(); o.vertex_groups.clear(); X = C.co(o)
+            for s, k in (("L", 1), ("R", -1)): o.vertex_groups.new(name=f"hand.{s}").add(np.nonzero(X[:, 0] * k > 0)[0].tolist(), 1., "REPLACE")
         d = o.modifiers.new("dec", "DECIMATE"); d.ratio = 1 if nm.endswith("gloves") else ratio; bpy.context.view_layer.objects.active = o; bpy.ops.object.modifier_move_to_index(modifier="dec", index=0); bpy.ops.object.modifier_apply(modifier="dec")
         o.modifiers.new("c", "COLLISION"); k = o.collision; k.thickness_outer = .006; k.thickness_inner = .03; k.cloth_friction = .5; k.damping = .1; o.hide_render = True; out.append(o)
     return out
@@ -257,7 +265,7 @@ def bake(arm, core, names, poses, start, f0=1, path=None, run=24, quality=8, wid
     sc = bpy.context.scene; t0 = time.time(); act = arm.animation_data.action if arm.animation_data else None
     if act: arm.animation_data.action = None
     for pb in arm.pose.bones: pb.matrix_basis = Matrix()
-    s0 = {n: (poses[0][n][0], q) for n, (l, q) in start.items()}; cols = outer(names, arm)
+    s0 = {n: (poses[0][n][0], q) for n, (l, q) in start.items()}; cols = outer(names, arm, [poses[i] for i in sorted({0, len(poses) // 2, len(poses) - 1})])
     follow = follow or (lambda: None); blend(arm, s0, s0, 1.); follow(); bpy.context.view_layer.update(); report(f"{core.name} 始まり", inside(ev(core), cols))
     if wide: clear(core, cols); report(f"{core.name} 直した始まり", inside(ev(core), cols))
     k = min(5, len(poses) - 1); go = (poses[k]["hips"][0] - poses[0]["hips"][0]) * (run / max(1, k))   # 助走の間に、止まった所から最初のコマの速さまで進ませる(急に動き出すと布が跳ね上がる)
