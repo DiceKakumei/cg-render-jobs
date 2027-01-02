@@ -89,6 +89,13 @@ def arm(R, W, P, s, wrist, q_hand, pole):
     turn(R, W, P, hand, q_hand @ W[hand].inverted())
 
 
+def limb(R, W, P, a, b, c, to, swing=0.):
+    """2関節のIK。先の骨cの付け根を to へ。曲がる向きと先の骨の向きは元のまま。swing=付け根と先を結ぶ線まわりに、ひざ(ひじ)を回す角(rad)"""
+    la, lb = (R.head[b] - R.head[a]).length, (R.head[c] - R.head[b]).length; S, keep, v = P[a].copy(), W[c].copy(), to - P[a]
+    d = max(abs(la - lb) + 1e-3, min(v.length, la + lb - 1e-4)); u = v.normalized(); cs = (la * la + d * d - lb * lb) / (2 * la * d); o = P[b] - S; o = Quaternion(u, swing) @ (o - u * o.dot(u)).normalized(); k = S + u * (la * cs) + o * (la * math.sqrt(max(0., 1 - cs * cs)))
+    turn(R, W, P, a, (P[b] - S).rotation_difference(k - S)); turn(R, W, P, b, (P[c] - P[b]).rotation_difference(S + u * d - P[b])); turn(R, W, P, c, keep @ W[c].inverted())
+
+
 def fingers(R, W, P, s, curl, w):
     axis = Vector((0, 1 if s == "L" else -1, 0))
     for fi, f in enumerate(FINGER):
@@ -100,6 +107,28 @@ def fingers(R, W, P, s, curl, w):
             total += deg
             want = W["hand." + s] @ Quaternion(axis, math.radians(total))
             turn(R, W, P, n, W[n].slerp(want, w) @ W[n].inverted())
+
+
+# 太さ16mmの柄を握る手。指ごとの曲がり(度)と、親指の3本の向き(左手。右は写す)。手袋の面が柄から -0.5〜2.4mm に来るよう計算で決めた
+HOLD = dict(index=(50, 73, 49), middle=(72, 77, 58), ring=(68, 72, 50), pinky=(53, 40, 24)); THUMB = ((.827, .129, .125, .533), (.577, .309, .190, .732), (.360, .408, .220, .810))
+PALM = .020      # 手の骨から柄の中心まで
+
+
+def grip_len(R, s): return (R.head["middle1." + s] - R.head["hand." + s]).length - .012
+
+
+def grip_at(R, W, P, s):
+    """今の手で、握った柄の中心が来る所"""
+    q = W["hand." + s]; return P["hand." + s] + q @ (R.head["middle1." + s] - R.head["hand." + s]).normalized() * grip_len(R, s) - q @ UP * PALM
+
+
+def hold(R, W, P, s, at, ax, F):
+    """向き ax の柄を、点 at で握る。F=体の正面"""
+    k = 1 if s == "L" else -1; L = UP.cross(F); d = at - P["upper_arm." + s]; d.z = 0; al = F + d.normalized(); al = ((al - ax * al.dot(ax)).normalized() + ax * .12).normalized(); palm = -L * k; palm = (palm - al * palm.dot(al)).normalized(); n = ax.cross(al) * k; palm = (n if n.dot(palm) > 0 else -n).normalized()
+    arm(R, W, P, s, at - al * grip_len(R, s) - palm * PALM, hand_rot(R, s, al, palm), L * k * .5 - F * .3 - UP); h = W["hand." + s]; axis = Vector((0, k, 0))
+    for f, c in HOLD.items():
+        for i in (1, 2, 3): n = f"{f}{i}.{s}"; turn(R, W, P, n, h @ Quaternion(axis, math.radians(sum(c[:i]))) @ W[n].inverted())
+    for i, (w, x, y, z) in enumerate(THUMB, 1): n = f"thumb{i}.{s}"; turn(R, W, P, n, h @ Quaternion((w, x, y * k, z * k)) @ W[n].inverted())
 
 
 def apply(R, W, P, seg, t, mouth_rest):

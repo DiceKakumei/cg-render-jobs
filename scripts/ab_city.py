@@ -733,7 +733,7 @@ PIV = np.array([DB[1], DB[3], .15])
 
 def tilt(t):
     """足元が折れてからの傾き(度)"""
-    return 0. if t <= 128.4 else 24. * fr.ease(t, 128.4, 139.2) ** 1.6
+    return 0. if t <= 128.4 else 24. * fr.ease(t, 128.4, 139.2)
 
 
 def rigid(t, L=False):
