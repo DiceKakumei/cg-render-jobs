@@ -11,7 +11,7 @@ if v in ("sf", "sl", "sb", "sr"):                              # 設定画と同
     PB = s.arm.pose.bones
     for pb in PB: pb.rotation_mode = "QUATERNION"; pb.matrix_basis = Matrix()
     def rot(n, ax, deg): L = PB[n].bone.matrix_local.to_3x3(); PB[n].rotation_quaternion = (L.inverted() @ Matrix.Rotation(math.radians(deg), 3, Vector(ax)) @ L).to_quaternion() @ PB[n].rotation_quaternion
-    for S, k in (("L", 1), ("R", -1)): [rot(f"{n}.{S}", ax, g * k) for n, ax, g in (("shoulder", (0, 1, 0), 3), ("upper_arm", (0, 1, 0), 72), ("forearm", (0, 0, 1), -8), ("thigh", (0, 1, 0), -6), ("foot", (0, 0, 1), 20), ("foot", (0, 1, 0), 6))]; [rot(f"{q}{i}.{S}", (0, 1, 0), g * k) for q in rig.NF[:4] for i, g in ((1, 12), (2, 18), (3, 10))]
+    for S, k in (("L", 1), ("R", -1)): [rot(f"{n}.{S}", ax, g * k) for n, ax, g in (("shoulder", (0, 1, 0), 3), ("upper_arm", (0, 1, 0), 72), ("forearm", (0, 0, 1), -8), ("thigh", (0, 1, 0), -6), ("foot", (0, 0, 1), 20), ("foot", (0, 1, 0), 6))]; yaw = lambda q: (lambda d: math.degrees(math.atan2(d.y, d.x * k)))(PB[f"{q}1.{S}"].bone.tail_local - PB[f"{q}1.{S}"].bone.head_local); mid = sum(yaw(q) for q in rig.NF[:4]) / 4; [rot(f"{q}1.{S}", (0, 0, 1), (mid - yaw(q)) * .75 * k) for q in rig.NF[:4]]; [rot(f"{q}{i}.{S}", (0, 1, 0), g * k) for q in rig.NF[:4] for i, g in ((1, 12), (2, 18), (3, 10))]
     s.arm.rotation_euler = (0, 0, 0); bpy.context.view_layer.update()
 dg = bpy.context.evaluated_depsgraph_get()
 c = sc.cycles if setattr(sc.render, "engine", "CYCLES") is None else 0; c.device = "CPU"; c.samples = SP; c.adaptive_threshold = .02; c.use_denoising = True; c.transparent_max_bounces = 64; sc.cycles_curves.shape = "RIBBONS"; sc.view_settings.view_transform = "Standard"
