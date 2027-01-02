@@ -56,7 +56,7 @@ def plain(name, col, rough, sss=.5, bump=0.):
 
 
 def hair_mat(name, dark, light, rough=.28):
-    m, t, out, N, mth, mix = nodes(name); g = N("Attribute", attribute_name="gold").outputs["Fac"]; i = N("HairInfo").outputs; c = mix(mth("MULTIPLY", g, mth("MULTIPLY", i["Intercept"], 5., clamp=True)), (*dark, 1), (*light, 1)); c = mix(mth("MULTIPLY", i["Random"], .5), c, mix(1., c, (.45, .45, .45, 1), "MULTIPLY"))
+    m, t, out, N, mth, mix = nodes(name); g = N("Attribute", attribute_name="gold").outputs["Fac"]; i = N("HairInfo").outputs; c = mix(mth("MULTIPLY", g, mth("MULTIPLY", mth("SUBTRACT", i["Intercept"], .10), 4., clamp=True)), (*dark, 1), (*light, 1)); c = mix(mth("MULTIPLY", i["Random"], .5), c, mix(1., c, (.45, .45, .45, 1), "MULTIPLY"))
     h = N("BsdfHairPrincipled", model="HUANG", parametrization="COLOR")
     for k, v in (("Color", c), ("Roughness", rough), ("Random Roughness", .4), ("IOR", 1.55), ("Reflection", .38)):
         if k in h.inputs:
@@ -67,9 +67,9 @@ def hair_mat(name, dark, light, rough=.28):
 
 
 def curves(name, S, gold, mat, rad=.00006):
-    """毛(本, 段, 3)を Hair Curves に。先は細く、短い毛ほど細い"""
+    """毛(本, 段, 3)を Hair Curves に。根元と先は細く、短い毛ほど細い"""
     n, s = S.shape[:2]; c = bpy.data.hair_curves.new(name); c.add_curves([s] * n); c.attributes["position"].data.foreach_set("vector", S.astype(np.float32).ravel()) if "position" in c.attributes else c.points.foreach_set("position", S.astype(np.float32).ravel())
-    r = c.attributes.get("radius") or c.attributes.new("radius", "FLOAT", "POINT"); r.data.foreach_set("value", (rad * np.clip(np.linalg.norm(np.diff(S, axis=1), axis=2).sum(1) / .065, .4, 1)[:, None] * (1 - .85 * np.linspace(0, 1, s) ** 3)).ravel().astype(np.float32)); g = c.attributes.new("gold", "FLOAT", "CURVE"); g.data.foreach_set("value", np.asarray(gold, np.float32))
+    r = c.attributes.get("radius") or c.attributes.new("radius", "FLOAT", "POINT"); r.data.foreach_set("value", (rad * np.clip(np.linalg.norm(np.diff(S, axis=1), axis=2).sum(1) / .065, .4, 1)[:, None] * (1 - .85 * np.linspace(0, 1, s) ** 3) * np.clip(.35 + 4 * np.linspace(0, 1, s), 0, 1)).ravel().astype(np.float32)); g = c.attributes.new("gold", "FLOAT", "CURVE"); g.data.foreach_set("value", np.asarray(gold, np.float32))
     c.materials.append(mat); o = bpy.data.objects.new(name, c); bpy.context.scene.collection.objects.link(o); return o
 
 
