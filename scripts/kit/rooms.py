@@ -973,7 +973,7 @@ def apparel(s, v):
                 for i in range(5): s.fold(x - .72 + i * .36, y - .54, z, .32, .34, q + s.r.randint(-1, 1), hue[(i * 2 + int(x)) % 13], collar=z > .7); z > .7 and s.fold(x - .72 + i * .36, y + .02, z, .32, .34, q + 1 + s.r.randint(-1, 1), hue[(i * 2 + 5) % 13], collar=True)
             s.card(x, y - .57, .30, .3, .2, 'pop'); s.box(x, y + .45, .81, .02, .02, .5, STEEL, 'metal', e=0); s.card(x, y + .44, 1.25, .42, .30, 'pop', WHITE)
         [s.rack(x, x + .92, y, 1.35, STEEL, WEAR, (.6, .9)) for x, y in ((3.1, 3.9), (.95, 4.2))]
-        for i, (x, y, z, a) in enumerate(((1.0, 1.0, .20, .2), (1.75, 1.25, .38, -.1), (3.35, .95, .20, .1), (4.05, 1.2, .38, 0), (4.75, .95, .20, -.2), (6.2, 1.1, .30, -.1))):
+        for i, (x, y, z, a) in enumerate(((.74, 1.0, .20, .2), (1.475, 1.25, .38, -.1), (3.65, .95, .20, .1), (4.34, 1.2, .38, 0), (5.03, .95, .20, -.2), (6.2, 1.1, .30, -.1))):
             s.box(x, y, .06, .68, .68, z, PINE, 'wood', e=.012); s.card(x, y - .35, .06 + z * .2, .16, .11, 'pop')
             with s.at(0, 0, 0, z): s.outfit(x, y, a, (hue[(i * 3 + 1) % 13], (NAVY, CREAM, CHAR)[i % 3], CHAR), ('shirt', 'parka')[i // 2 % 2]) if i in (0, 2, 5) else s.mannequin(x, y, a, skin=lin('#dedad2'))
         for y, t, z in ((1.9, .95, 1.2), (3.7, D - .1, 1.2), (2.2, 3.0, .8)): s.track(.5, W - .5, y, [(x, (x, t, z)) for x in (1.0, 1.8, 2.9, 4.0, 5.1, 6.2)], 1.1, WHITE, (1, .97, .92))

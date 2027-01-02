@@ -84,7 +84,7 @@ class Shell:
         top = np.array([PART.get(N[j], "") for j in w.argmax(1)]); kn = R.head["shin.L"].z; k = np.stack(np.meshgrid(*[(-1, 0, 1)] * 3), -1).reshape(-1, 3); k = k / np.maximum(1, np.linalg.norm(k, axis=1))[:, None]; s.sets = {}
         for p in sorted(set(top) - {""}):
             i = np.nonzero((top == p) & (~np.char.startswith(top, "leg") | (abs(X[:, 2] - kn - .02) < .17)))[0]; ax, h = dict(foot=(1, .03), hand=(0, .02)).get(p[:4], (2, .04)); b = np.round(X[i, ax] / h); i = np.unique(np.concatenate([i[b == q][(X[i[b == q]] @ k.T).argmax(0)] for q in np.unique(b)])); u = w[i].max(0) > 1e-3; s.sets[p] = X[i], [n for n, q in zip(N, u) if q], w[i][:, u]      # 輪切りごとに、26方向のいちばん外の点だけ
-        s.maps = [s._map(X[np.isin(top, ("trunk", "leg.L", "leg.R"))], "hips", (0., .006), .80, 1.08), s._map(X[top == "trunk"], "chest", (0., .006), 1.08, 1.40)] + [s._map(X[top == "leg." + d], "thigh." + d, tuple(R.head["thigh." + d])[:2], kn + .04, .88) for d in "LR"]
+        s.maps = [s._map(X[np.isin(top, ("trunk", "leg.L", "leg.R"))], "hips", (0., .006), .80, 1.08), s._map(X[top == "trunk"], "chest", (0., .006), 1.08, 1.40)] + [s._map(X[top == "leg." + d], "thigh." + d, tuple(R.head["thigh." + d])[:2], kn + .04, .88) for d in "LR"] + [s._map(X[top == "leg." + d], "shin." + d, tuple(R.head["shin." + d])[:2], kn - .30, kn + .04) for d in "LR"]
 
     def _map(s, X, bone, c, a, b):
         """骨の軸のまわりの、向き・高さごとのいちばん外の半径"""
@@ -140,22 +140,27 @@ def runs(on):
 class Ground:
     """1本の動きの、床と体への当たりの直し。全コマを先に見て、コマごとの補正(腰の上下・足首・ひざ・手首)を表にし、apply で当てる。床=リグの z0。
     足: 止まっている間は床の同じ点に置く。ひざ・胴・手: 床に沈む分だけ上げる。手は胴・腰の袋・ももの外へ出す"""
-    def __init__(s, R, sh, clip, fist="", curl=()):
+    def __init__(s, R, sh, clip, fingers=lambda W, P, t: None):
         s.R, s.sh, s.fps = R, sh, clip.fps; Q = []
         for f in clip.frames:
-            W, hips, P = R.pose(clip, f); [H.fingers(R, W, P, d, curl, 1.) for d in fist]; Q.append((W, P))
+            W, hips, P = R.pose(clip, f); fingers(W, P, len(Q) / clip.fps); Q.append((W, P))
         way = lambda W, P: (*P["hips"], *(W["hips"] @ Vector((0, -1, 0))), *H.grip_at(R, W, P, "R"), *P["upper_arm.L"], *P["upper_arm.R"], *P["foot.L"], *P["toe.L"], *P["foot.R"], *P["toe.R"]); s.way = np.array([way(*q) for q in Q]).reshape(-1, 9, 3)      # 腰・正面の向き・右手で握る点・肩・足(stand が先の動きを見るのに使う)
         n = len(Q); s.up, s.dn = np.zeros(n), np.zeros(n); s.foot, s.hand, s.knee = ({d: np.zeros((n, 3)[:k]) for d in "LR"} for k in (2, 2, 1)); put = lambda p, W, P: sh.put(p, R, W, P); cp = lambda q: (dict(q[0]), {k: v.copy() for k, v in q[1].items()})
         for d in "LR":
-            S = np.stack([put("foot." + d, *q) for q in Q]); z = S[..., 2].min(1); low = S[..., 2] < np.maximum(z, 0)[:, None] + .015; D = np.diff(S[..., :2], axis=0); v = np.where(low[1:] & low[:-1], np.linalg.norm(D, axis=2), 9.); j = v.argmin(1); v = v.min(1) * s.fps; on = (v < .45) & (z[1:] < .035) & (z[:-1] < .035)
+            S = np.stack([put("foot." + d, *q) for q in Q]); z = S[..., 2].min(1); low = S[..., 2] < np.maximum(z, 0)[:, None] + .015; D = np.diff(S[..., :2], axis=0); v = np.where(low[1:] & low[:-1], np.linalg.norm(D, axis=2), 9.); j = v.argmin(1); v = v.min(1) * s.fps; on = (v < .45) & (z[1:] < .05) & (z[:-1] < .05)
             K = []
             for i, e in runs(on):
                 if e - i >= 2: o = -np.r_[[[0, 0]], np.cumsum(D[np.arange(i, e + 1), j[i:e + 1]], 0)]; K.append((i, e + 1, o - (o.min(0) + o.max(0)) / 2))
             T_ = s.foot[d]; T_[:, 2] = -z
             for i, e, o in K: T_[i:e + 1, :2] = o
             T_[:] = between(T_, [k[:2] for k in K]); T_[:, 2] = np.maximum(T_[:, 2], -z)
-            for (_, i, _), (j, _, _) in zip(K, K[1:]): go = (Q[j][1]["foot." + d] - Q[i][1]["foot." + d]).length; T_[i:j + 1, 2] = np.maximum(T_[i:j + 1, 2], .03 * min(1., go / .3) * np.sin(np.linspace(0, np.pi, j - i + 1)) - z[i:j + 1])      # 踏み出す足は、床をこすらないよう最大3cm浮かす
+            for (_, i, _), (j, _, _) in zip([(0, 0, 0), *K], [*K, (n - 1, 0, 0)]): go = (Q[j][1]["foot." + d] - Q[i][1]["foot." + d]).length; T_[i:j + 1, 2] = np.maximum(T_[i:j + 1, 2], .04 * min(1., go / .15) * np.sin(np.linspace(0, np.pi, j - i + 1)).clip(0) ** .6 - z[i:j + 1])      # 踏み出す足は、床をこすらないよう、すぐ最大4cmまで浮かす
         s.near = {d: np.array([1 - float(ss((put("hand." + d, *q)[:, 2].min() - .02) / .18)) for q in Q]) for d in "LR"}      # 床についた手は、腰を上げても床に残す
+        s.rest = {}      # 床についた手が止まっている区間。体から出すときも、区間の間は同じ向き・同じ量にして、手を床の同じ点に置く
+        for d in "LR":
+            p = np.array([q[1]["hand." + d] for q in Q])[:, :2]; v = np.r_[0, np.linalg.norm(np.diff(p, axis=0), axis=1)] * s.fps; s.rest[d] = [k for k in runs((s.near[d] > .99) & (v < .6)) if k[1] - k[0] >= 4]
+            for i, e in s.rest[d]: x = np.arange(n); c_ = np.clip(x, i, e); w = ss(1 - abs(x - c_) / 8)[:, None]; s.hand[d][:, :2] += w * ((p[i:e + 1].min(0) + p[i:e + 1].max(0)) / 2 - p[c_])
+        way_ = {}
         for r_ in range(6):      # 当てて測り直し、残りを足す。最後の2回は、ひざを回しても残った分だけ腰を上げる
             up, dn, kn, hd = np.zeros(n), np.zeros(n), {d: np.zeros(n) for d in "LR"}, {d: np.zeros((n, 3)) for d in "LR"}
             for i, q in enumerate(Q):
@@ -169,7 +174,12 @@ class Ground:
                         def kz(u): v = F - A - Vector((0, 0, u)); l = min(v.length, la + lb - 1e-4); e = v.normalized(); cs = (la * la + l * l - lb * lb) / (2 * la * l); g = (o - e * o.dot(e)).normalized(); return A.z + u + e.z * la * cs + g.z * la * math.sqrt(max(0., 1 - cs * cs))
                         for _k in range(9): mid = (lo + hi) / 2; lo, hi = (lo, mid) if kz(mid) >= K_.z + need else (mid, hi)
                         up[i] = max(up[i], hi * (1 - lie))
-                    h = put("hand." + d, W, P); z = h[:, 2].min(); o = sh.push(R, W, P, h); o[2] += max(0., -z - o[2]); hd[d][i] = o
+                    h = put("hand." + d, W, P); z = h[:, 2].min(); o = sh.push(R, W, P, h); o[2] = -z if any(a <= i <= b for a, b in s.rest[d]) else max(-z, o[2] * (1 - s.near[d][i])); hd[d][i] = o      # 床についた手は、上でなく横へ出す
+            for d in "LR":
+                for k in s.rest[d]:
+                    i, e = k; o = hd[d][i:e + 1, :2]; m = hd[d][max(0, i - 8):e + 9, :2].sum(0)
+                    if r_ == 0: way_[d, k] = m / (np.linalg.norm(m) + 1e-9)      # 出す向きは、前後のコマも入れて最初に1つ決める(毎回変えると手が行き来して飛ぶ)
+                    o[:] = way_[d, k] * max(0., (o @ way_[d, k]).max())
             s.up = s.up + _wide(up); s.dn = s.dn + _wide(dn)
             for d in "LR": s.knee[d] = s.knee[d] + _wide(kn[d]); s.hand[d] = s.hand[d] + np.stack([_wide(m) for m in hd[d].T], 1)
 
@@ -183,25 +193,27 @@ class Ground:
         return u
 
 
-TUBE, BASE = (.83, 1.11), .1215      # 握れる柄の高さ(床から)、台座の半径
+TUBE, BASE, TILT, FRONT = (.83, 1.11), .1215, .2, .14      # 握れる柄の高さ(床から)、台座の半径、高く持ち上げたとき台座を前へ振る角度と手を前へ出す長さ(柄を頭と太ももに当てない)
 
 
 def stand(way, mode, fwd=None, z=None, ax=None):
-    """1カット分の手の動き way から、マイクスタンドの置き場を決める。返り値: コマごとの(台座の中心[n,3], 軸[3], 握る高さ[n])。
+    """1カット分の手の動き way から、マイクスタンドの置き場を決める。返り値: コマごとの(台座の中心[n,3], 軸[n,3], 握る高さ[n])。
     床に立っている間、台座は床の同じ点から動かさない(手のほうが柄に合わせる)。歩くときと、手が高く上がるときだけ床から離す"""
     n = len(way); h, F, c, S = way[:, 0], way[:, 1] * (1, 1, 0), way[:, 2], way[:, 3:5]; F = F / np.linalg.norm(F, axis=1)[:, None]; side = [0] if mode[-1] == "L" else [1] if mode[-1] == "R" else [0, 1]; feet = np.concatenate([way[:, i] + (way[:, i + 1] - way[:, i]) * k for i in (5, 7) for k in (0, .5, 1, 1.5)])[:, :2]; A = np.array((0, 0, 1.)); up, g = np.zeros(n), np.full(n, 1.016)
     if mode.startswith("hand"):
-        l = np.maximum(0, c[:, 2] - TUBE[1]); up = l; g = np.clip(c[:, 2], *TUBE); B = c[:, :2]; K = [k for k in runs(l < .005) if k[1] - k[0] > 4]
+        l = np.maximum(0, c[:, 2] - TUBE[1]); up = l; g = np.clip(c[:, 2], *TUBE); w = ss(l / .3)[:, None]; A = A * np.cos(TILT * w) - F * np.sin(TILT * w); c = c + F * FRONT * w; up = np.maximum(0, c[:, 2] - g * A[:, 2]); B = c[:, :2] - A[:, :2] * g[:, None]; K = [k for k in runs(l < .005) if k[1] - k[0] > 4 or k[0] == 0]
     else:
         L = np.stack([-F[:, 1], F[:, 0], 0 * F[:, 0]], 1); both = mode == "both"; f = fwd or (.30 if both else .31); walk = np.ptp(h[:, :2], 0).max() > .35
         if walk: w = np.ones(15) / 15; h, F, L = (np.stack([np.convolve(np.pad(x, 7, "edge"), w, "valid") for x in v.T], 1) for v in (h, F, L))
         if ax: m = F.mean(0); A = m / np.linalg.norm(m) * ax[0] + A * ax[1]; A = A / np.linalg.norm(A); g = np.full(n, (z or 1.016) / A[2])
         B = (h + F * f + (0 if both else L * (.29 + .09 * walk) * (1 if side == [0] else -1)))[:, :2] - A[:2] * g[0]; K = [] if walk else [(0, n - 1)]; up = np.full(n, .06 * walk)
+    A = np.broadcast_to(A, (n, 3))
+    def wrist(p, s, f): d = (p - s) * (1, 1, 0); d = d / (np.linalg.norm(d, axis=2)[..., None] + 1e-9) + f; return d / (np.linalg.norm(d, axis=2)[..., None] + 1e-9) * .077      # 握る点から手首まで(hold の手の向き)
     X = np.zeros((n, 2)); u = np.linspace(-.35, .35, 29); G = np.stack(np.meshgrid(u, u), -1).reshape(-1, 2)
     for a, b in K:      # 肩から手が届き、靴に当たらない所のうち、元の位置にいちばん近い所
-        r = slice(a, b + 1); m = (B[r].min(0) + B[r].max(0)) / 2; q = m + G; p = np.c_[q, 0 * q[:, 0]][:, None] + (A * g[r][:, None])[None]; far = sum(np.maximum(0, np.linalg.norm(p - S[r, i][None], axis=2) - .56).max(1) for i in side)
+        r = slice(a, b + 1); m = (B[r].min(0) + B[r].max(0)) / 2; q = m + G; p = np.c_[q, 0 * q[:, 0]][:, None] + (A[r] * g[r][:, None])[None]; far = sum(np.maximum(0, np.linalg.norm(p - wrist(p, S[r, i], F[r]) - S[r, i][None], axis=2) - .49).max(1) for i in side)
         i = np.arange(len(feet)) % n; near = np.linalg.norm(q[:, None] - feet[(i >= a) & (i <= b)][None], axis=2).min(1); X[r] = q[(np.linalg.norm(G, axis=1) + 12 * far + 12 * np.maximum(0, BASE + .065 - near)).argmin()] - B[r]
-    return np.c_[B + between(X, K), up + BASE * math.hypot(A[0], A[1])], A, g
+    return np.c_[B + between(X, K), up + BASE * np.hypot(A[:, 0], A[:, 1])], A, g
 
 
 def _basis(x, radial):
@@ -216,10 +228,12 @@ def _axes(p):
     return [palm] + [_basis(p[i + 1] - p[i] if i % 3 else p[i] - p[i - 1], y) for i in range(1, 16)]
 
 
+def read_glb(path): b = open(path, "rb").read(); n = struct.unpack("<I", b[12:16])[0]; return json.loads(b[20:20 + n]), b[28 + n:]
+
+
 class Hands:
     def __init__(self, glb, R):
-        b = open(glb, "rb").read(); n = struct.unpack("<I", b[12:16])[0]
-        self.g = g = json.loads(b[20:20 + n]); self.bin = b[28 + n:]
+        self.g, self.bin = read_glb(glb); g = self.g
         self.R, self.clips, self.side = R, {a["name"]: a for a in g["animations"]}, {}
         node = {x.get("name"): x for x in g["nodes"]}
         quat = lambda v: Quaternion((v[3], v[0], v[1], v[2]))
@@ -259,11 +273,11 @@ class Hands:
         return out, dur
 
     def apply(self, W, P, spec, t, fade=.2):
-        """spec={"R":{"clip":"Wave","t":1.5,"loop":false,"speed":1,"wrist":false}}。t=区間の頭から何秒で始めるか。前後はfade秒で元の指へなじませる"""
+        """spec={"R":{"clip":"Wave","t":1.5,"loop":false,"speed":1,"wrist":false}}。t=区間の頭から何秒で始めるか。前後はfade秒で元の指へなじませる。hold=動きのその秒で止めて、そのまま保つ"""
         for s, c in spec.items():
-            x = (t - c.get("t", 0)) * c.get("speed", 1.0); loop = c.get("loop", False)
-            D, dur = self.deltas(c["clip"], s, max(0.0, x), loop)
-            w = min(1.0, x / fade, 1.0 if loop else (dur - x) / fade)
+            x = (t - c.get("t", 0)) * c.get("speed", 1.0); loop, hold = c.get("loop", False), c.get("hold")
+            D, dur = self.deltas(c["clip"], s, min(max(0.0, x), hold or 1e9), loop)
+            w = min(1.0, x / fade, 1.0 if loop or hold else (dur - x) / fade)
             if w <= 0: continue
             w = w * w * (3 - 2 * w); hand = "hand." + s
             if c.get("wrist"):

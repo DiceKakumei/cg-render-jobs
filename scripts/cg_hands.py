@@ -109,12 +109,12 @@ def fingers(R, W, P, s, curl, w):
             turn(R, W, P, n, W[n].slerp(want, w) @ W[n].inverted())
 
 
-# 太さ16mmの柄を握る手。指ごとの曲がり(度)と、親指の3本の向き(左手。右は写す)。手袋の面が柄から -0.5〜2.4mm に来るよう計算で決めた
-HOLD = dict(index=(50, 73, 49), middle=(72, 77, 58), ring=(68, 72, 50), pinky=(53, 40, 24)); THUMB = ((.827, .129, .125, .533), (.577, .309, .190, .732), (.360, .408, .220, .810))
-PALM = .020      # 手の骨から柄の中心まで
+# 太さ16mmの柄を握る手。指ごとの曲がり(度)と、親指の3本の向き(左手。右は写す)。手袋の面が柄にちょうど触れるよう計算で決めた
+HOLD = dict(index=(58, 70, 46), middle=(77, 68, 54), ring=(73, 63, 51), pinky=(54, 51, 34)); THUMB = ((.848, .333, .059, .409), (.445, .573, .175, .665), (.222, .626, .211, .717))
+PALM = .0205     # 手の骨から柄の中心まで
 
 
-def grip_len(R, s): return (R.head["middle1." + s] - R.head["hand." + s]).length - .012
+def grip_len(R, s): return (R.head["middle1." + s] - R.head["hand." + s]).length - .015
 
 
 def grip_at(R, W, P, s):
@@ -127,7 +127,8 @@ def hold(R, W, P, s, at, ax, F, pole=None):
     k = 1 if s == "L" else -1; L = UP.cross(F); d = at - P["upper_arm." + s]; d.z = 0; al = F + d.normalized(); al = ((al - ax * al.dot(ax)).normalized() + ax * .12).normalized(); palm = -L * k; palm = (palm - al * palm.dot(al)).normalized(); n = ax.cross(al) * k; palm = (n if n.dot(palm) > 0 else -n).normalized()
     arm(R, W, P, s, at - al * grip_len(R, s) - palm * PALM, hand_rot(R, s, al, palm), pole or L * k * .5 - F * .3 - UP); h = W["hand." + s]; axis = Vector((0, k, 0))
     for f, c in HOLD.items():
-        for i in (1, 2, 3): n = f"{f}{i}.{s}"; turn(R, W, P, n, h @ Quaternion(axis, math.radians(sum(c[:i]))) @ W[n].inverted())
+        v = R.head[f"{f}2.{s}"] - R.head[f"{f}1.{s}"]; par = Quaternion(UP, -math.atan2(v.y, v.x * k) * k)      # 開いた指(小指は36度)を中指とそろえてから曲げる
+        for i in (1, 2, 3): n = f"{f}{i}.{s}"; turn(R, W, P, n, h @ Quaternion(axis, math.radians(sum(c[:i]))) @ par @ W[n].inverted())
     for i, (w, x, y, z) in enumerate(THUMB, 1): n = f"thumb{i}.{s}"; turn(R, W, P, n, h @ Quaternion((w, x, y * k, z * k)) @ W[n].inverted())
 
 

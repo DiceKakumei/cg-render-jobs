@@ -10,7 +10,6 @@ SEC = [4, 3, 4, 3, 4, 3, 4, 4, 3, 3, 4, 3, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 4, 2, 3
 IDS = [f"c{i + 1:02d}" for i in range(85)]; START = dict(zip(IDS, np.cumsum([0] + SEC).tolist())); assert sum(SEC) == 300
 A_ = lambda p: np.array(p, float); UP = Vector((0, 0, 1)); sm = lambda t, a, b: float(X.sm((t - a) / (b - a))); lerp = lambda a, b, k: A_(a) + (A_(b) - A_(a)) * k
 PICK = json.loads((H.parent / "motion/picks.json").read_text()); PICK.update(c11="motion/gpx/gp_1a.npz")
-CURL = dict(fist=(75, 95, 55), grip=(52, 64, 46))
 
 NECK = .028      # Aの頭を下げる量。あご先から鎖骨のくぼみまで、男性の平均は身長の約4.9%(ANSUR II)。元は約6.3%で首が長かった
 
@@ -80,19 +79,22 @@ class Char:
 
     def show(s, on): [setattr(o, "hide_render", not on) for o in s.all]; s.horn.hide_render = True
 
-    def pose(s, u, t, clip, t0=0., at=(0, 0), yaw=0., mic=None, face=None, hd=0., path=None, tilt=(0, 0), ride=None, fist="", hold=None, still=True, level=None, raw=False, **_):
-        """clip=picks.json のキー、t0=カットの頭で動きの何秒目か、at=そのときの立ち位置、path(u)=位置の上書き、hold=その秒で動きを止める、ride(t)=乗っている物の動き、hd=動き自体の向きのずれ"""
+    def pose(s, u, t, clip, t0=0., at=(0, 0), yaw=0., mic=None, face=None, hd=0., path=None, tilt=(0, 0), ride=None, hands={}, hold=None, still=True, level=None, raw=False, **_):
+        """clip=picks.json のキー、t0=カットの頭で動きの何秒目か、at=そのときの立ち位置、path(u)=位置の上書き、hold=その秒で動きを止める、ride(t)=乗っている物の動き、hd=動き自体の向きのずれ、hands=HANDS の書き方の指の動き"""
         c = s.clips.get(clip) or s.clips.setdefault(clip, AM.load_kimodo(str(H.parent / PICK[clip]))); R = s.R; T_ = lambda v: max(0., min(t0 + v, hold or 1e9, c.dur)); f = c.at(T_(u)); p = A_(path(u)) if path else A_(at); u0 = 0.; tilt = tilt(u) if callable(tilt) else tilt
         if path:      # 置き場所が動いている間は動きの側の移動を消し、止まっている間はそのまま使う(足が滑らない)
             u0 = u
             while u0 > min(0., u) + 1e-6 and abs(A_(path(u0 - 1 / 30))[:2] - p[:2]).max() < 1e-4: u0 = max(u0 - 1 / 30, min(0., u))
-        r0 = c.at(T_(u0))["hips"]; f["hips"] = f["hips"] - Vector((r0.x, r0.y, 0)); W, hips, P = R.pose(c, f); k = (clip, fist)
-        if not hasattr(s, "sh"): s.sh = AM.shell([o for o in s.obs if o.type == "MESH" and "coat" not in o], R); s.gr = {}
-        g = s.gr.get(k) or s.gr.setdefault(k, AM.Ground(R, s.sh, c, fist, CURL["fist"])); hips = hips + Vector((0, 0, g.at(W, P, T_(u) * c.fps, min(1., (u - u0) * 5) if u0 > min(0., u) + 1e-6 else 1.))); z = p[2] if len(p) > 2 else ab.ground(p[0], p[1]) if t >= 153.5 else .0
+            if u0 > min(0., u) + 1e-6:      # 止まった時刻をきっちり出す(コマごとにずれると、足が震える)
+                lo = u0 - 1 / 30
+                for _ in range(12): m_ = (lo + u0) / 2; lo, u0 = (lo, m_) if abs(A_(path(m_))[:2] - p[:2]).max() < 1e-4 else (m_, u0)
+        r0 = c.at(T_(u0))["hips"]; f["hips"] = f["hips"] - Vector((r0.x, r0.y, 0)); W, hips, P = R.pose(c, f); k = (clip, repr(hands)); fg = lambda W, P, t: [s.hc.apply(W, P, q, t) for q in ({d: REST[d] for d in hands}, hands)]      # 力を抜いた手の上に、そのカットの手の動きを重ねる
+        if not hasattr(s, "sh"): s.sh = AM.shell([o for o in s.obs if o.type == "MESH" and "coat" not in o], R); s.gr = {}; s.hc = AM.Hands(GLB, R)
+        g = s.gr.get(k) or s.gr.setdefault(k, AM.Ground(R, s.sh, c, fg)); hips = hips + Vector((0, 0, g.at(W, P, T_(u) * c.fps, min(1., (u - u0) * 5) if u0 > min(0., u) + 1e-6 and abs(A_(path(u0 - 1 / 30))[:2] - p[:2]).max() < 1 else 1.))); z = p[2] if len(p) > 2 else ab.ground(p[0], p[1]) if t >= 153.5 else .0
         if level is not None: HA.level_head(R, W, P, level)
         s.arm.location = (p[0], p[1], z); s.arm.rotation_euler = (math.radians(tilt[0]), math.radians(tilt[1]), math.radians(yaw - hd)); bpy.context.view_layer.update()
         if ride: s.arm.matrix_world = Matrix(ride(t)) @ s.arm.matrix_world.copy()
-        for q in fist: HA.fingers(R, W, P, q, CURL["fist"], 1.)
+        fg(W, P, T_(u))
         if s.who == "B": n = SEC[int(np.searchsorted(list(START.values()), t + 1e-6, "right")) - 1]; s.cut = g, T_(0) * c.fps, T_(n) * c.fps, T_(u) * c.fps, r0; grip(s, W, P, mic)
         R.apply(W, hips); bpy.context.view_layer.update()
         if raw: return sew.grab(s.arm)
@@ -131,7 +133,7 @@ def grip(s, W, P, mic):
     m, *a = mic if isinstance(mic, tuple) else (mic,)
     if m == "stuck": x, y, ax = a; return stand((x, y, ab.ground(x, y) + 1.0), ax)
     g, lo, hi, x, r0 = s.cut; i, j = int(lo), max(int(lo) + 1, math.ceil(hi)); k = (id(g), i, j, mic); B, ax, h = s.gr.get(k) or s.gr.setdefault(k, AM.stand(g.way[i:j + 1], m, *a)); x = min(max(x - i, 0.), len(B) - 1.); n = min(int(x), len(B) - 2); at = lambda v: v[n] + (v[n + 1] - v[n]) * (x - n)
-    b = Vector(at(B)) - Vector((r0.x, r0.y, 0)); ax = Vector(ax); h = float(at(h)); F = W["hips"] @ Vector((0, -1, 0)); F.z = 0; F.normalize()
+    b = Vector(at(B)) - Vector((r0.x, r0.y, 0)); ax = Vector(at(ax)).normalized(); h = float(at(h)); F = W["hips"] @ Vector((0, -1, 0)); F.z = 0; F.normalize()
     for d in "LR" if m == "both" else m[-1]: HA.hold(s.R, W, P, d, b + ax * (h + (.034 - .05 * (1 if d == "L" else -1) if m == "both" else 0)), ax, F, P["forearm.R"] - P["upper_arm.R"] if m == "handR" else None)
     w = s.arm.matrix_world; stand(w @ (b + ax * 1.016), w.to_3x3() @ ax)
 
@@ -189,8 +191,20 @@ def rel(who, az, H_, h=None, el=4., bone="head", dz=.02, dist=None):
     f.fix = True
     return f
 def fixed(f): f.fix = True; return f      # 人の位置から決めるが、カットの間は動かさない
-P = lambda clip, t0=0., at=(0, 0), yaw=0., **k: dict(clip=clip, t0=t0, at=at, yaw=yaw, **k)
-a0, b0, aD, bD, RF, EF = (-12, 0), (0, 0), (-9, 0), (-6.2, 0), (-14, -15, 34.4), (-31, -15.2, 30.9)      # 最初の間合い、最後の間合い、Aが立つ屋上2つ
+# 指の動き(Handcraft)。体の動き(picks.json のキー)ごとに、手→動き。t=体の動きの何秒目から、speed=速さ、hold=指の動きのその秒で止めて保つ。書いていない手は REST
+GLB = str(H.parent / "motion/hands.glb"); h_ = lambda clip, t=0., **k: dict(clip=clip, t=t, **k); two = lambda clip, t=0., **k: dict(R=h_(clip, t, **k), L=h_(clip, t - .07, **k))      # 両手は少しずらす
+REST = dict(R=h_("Rest", -1., loop=True), L=h_("Rest", -2.3, loop=True)); FIST, PALM, OFFER, PLANT = dict(hold=2.1), dict(hold=1.), dict(hold=1.35), dict(t=-.4, speed=.75)      # 握ったまま、手のひらを張ったまま、差し出したまま、床に手をつく
+HANDS = {
+ "c06": dict(R=h_("Halt", -.3, **PALM)), "c07": dict(R=h_("Easy", .3, **OFFER)), "c11": dict(R=h_("Resolve", 2.7, speed=2.5, **FIST)), "c15": dict(R=h_("Point", -.1, hold=1.4)), "c16": two("Halt", -9, **PALM), "c17": two("Halt", .6),
+ "c21": dict(R=h_("Flick", .1)), "c22": dict(R=h_("Toss", .6)), "c23": two("Halt", 2., **PALM), "c25": two("Flinch", 1.9), "c26": dict(R=h_("Easy", .3, **OFFER)), "c27": two("Sloper", **PLANT), "c28": dict(R=h_("Halt", -.1, **PALM)),
+ "c31": two("Halt", -9, **PALM), "c34": dict(R=h_("Pinch", -.4, hold=1.3)), "c35": two("TakeHold", 0., hold=1.45), "c36": dict(R=h_("Circle", -.6, speed=.7)), "c39": dict(R=h_("Halt", .9, **PALM)), "c40": two("Flinch", .9),
+ "c42": two("Halt", .1, **PALM), "c43": two("Toss", 2.9), "c45": two("Fatigue"), "c48": two("Sloper", -9, hold=1.3), "c49": two("Resolve", .8), "c50": dict(R=h_("Swipe", .2)), "c54": dict(R=h_("Easy", -.2, **OFFER)), "c55": two("TakeHold", .5, hold=1.45),
+ "c57": two("Fan", -9, hold=.8), "c59": dict(R=h_("Halt", .9, hold=1.5)), "c61": two("Sloper", -9, hold=1.2), "c65": two("Halt", -9, **PALM), "c67": two("Flinch", .7), "c68": two("Sloper", **PLANT), "c70": dict(R=h_("Resolve", .9, speed=2., **FIST)),
+ "c72_0": two("Resolve", -9, **FIST), "c72_1": dict(L=h_("Rail", -1.)), "c73": two("LeaveHold"), "c74": dict(R=h_("Stretch", .4, loop=True), L=h_("Resolve", .3, speed=2., **FIST)), "c75": two("Resolve", 0., speed=1.5, **FIST), "c76": two("Hesitate"),
+ "c77": dict(R=h_("Easy", 0., **OFFER)), "c79": two("Resolve", .2, speed=1.5, **FIST), "c80": two("Fatigue")}
+GRIP = {"L": "L", "R": "R", "both": "LR", "handR": "R"}; held = lambda mic: GRIP.get(mic[0] if isinstance(mic, tuple) else mic, "")      # Handcraftの例外: スタンドを握る手。柄の太さ(16mm)に指の面を合わせた cg_hands.hold を使う
+P = lambda clip, t0=0., at=(0, 0), yaw=0., hands={}, **k: dict(clip=clip, t0=t0, at=at, yaw=yaw, hands={d: {**REST, **HANDS.get(clip, {}), **hands}[d] for d in "LR" if d not in held(k.get("mic"))}, **k)
+a0, b0, aD, bD, RF, EF = (-12, 0), (0, 0), (-9, 0), (-6.2, 0), (-14, -15, 34.44), (-31, -15.2, 30.94)      # 最初の間合い、最後の間合い、Aが立つ屋上2つ
 TOP = ((0, 0, 40), (0, 0, 0), 19); AXIS = ((15, -2.5, 9.5), (-30, 0, 13.5), 55); SIDE = ((-7.6, -7.2, 1.35), (-7.6, 0, 1.12), 25); DW = ((36., 5, 9), (-14, -9, 17), 50)
 up_ = lambda t: ab.rigid(t)      # 投げるビルの上半分の動き
 on = lambda d=14.: (lambda t: (lambda M: Matrix.Translation((Matrix(M) @ Vector((0, 0, 199 - d))) + Vector((0, 0, ab.hwz(199 - d) + .15))))(ab.lance(t)))      # 槍の先からd mの所に立つ
@@ -291,8 +305,8 @@ D = {  # k=決めコマ(カット内の秒)
  "c08": dict(k=1.2, B=P("c05", 2.5, b0, -90, hold=2.6, mic="L"), cam=((-7, -7.3, 2.2), (17, 15, 10), 59), fx=e08),
  "c09": dict(k=1.5, A=P("c09", 0, a0, 90), cam=rel("A", -25, .42)),
  "c10": dict(k=2.9, B=P("c10", 0, b0, -90, mic="L", face=dict(grin=1)), cam=rel("B", 22, .95, 1.25)),
- "c11": dict(k=3.15, A=P("c11", 1.5, (-11, 0), 90, fist="R"), cam=rel("A", -50, 2.1, .75, el=1), fx=e11),
- "c12": dict(k=1.5, A=P("c11", 4.5, (-11, 0), 90, fist="R"), B=P("c12", 0, b0, -90, mic="L"), cam=((-7, -5.5, 1.1), (.8, 0, 1.45), 32), fx=e12),
+ "c11": dict(k=3.15, A=P("c11", 1.5, (-11, 0), 90), cam=rel("A", -50, 2.1, .75, el=1), fx=e11),
+ "c12": dict(k=1.5, A=P("c11", 4.5, (-11, 0), 90), B=P("c12", 0, b0, -90, mic="L"), cam=((-7, -5.5, 1.1), (.8, 0, 1.45), 32), fx=e12),
  "c13": dict(k=1.5, B=P("c13", 0, (0, 0, .82), -90, mic="L"), cam=((-4.5, -6.5, 1.), (.2, 0, 1.25), 30), fx=e13),
  "c14": dict(k=2.4, A=P("c16", 0, (-2, 28.4, 5.62), 0), cam=((-1, 2, 2), (-1.8, 29, 5.6), 27), fx=e14),
  "c15": dict(k=2., B=P("c15", 0, b0, -135, mic="L"), cam=((3.6, -6.4, 1.7), (-1.4, 3, 1.9), 44), fx=e15),
@@ -305,7 +319,7 @@ D = {  # k=決めコマ(カット内の秒)
  "c22": dict(k=1.9, B=P("c22", 0, (-.3, -1.), -90, mic="L"), cam=((-6, -8.5, 1.8), (2.2, .6, 1.9), 40), fx=lambda E: e20(E, "AB_car3")),
  "c23": dict(k=1., A=P("c23", 0, (-35.5, -.6), 90), cam=((-27.5, -8.5, 1.3), (-32.5, -.4, 1.3), 40), fx=e23),
  "c24": dict(k=1.3, cam=((.6, .2, 1.3), (5.4, 5.2, 1.), 40), fx=e24),
- "c25": dict(k=1.35, A=P("c25", 1.1, yaw=152, tilt=lambda u: (-30 * sm(u, .85, 1.1), 0), path=lambda u: (-33 - 6.9 * sm(u, .9, 1.7) ** .6, -5.5 - 9.2 * sm(u, .9, 1.7), .15 + .22 * sm(u, .9, 1.7) + .75 * math.sin(math.pi * sm(u, .9, 1.7)))), cam=((-38.5, -3.2, 1.7), (-33.2, -11.7, 1.2), 56), fx=e25),
+ "c25": dict(k=1.35, A=P("c25", 1.1, yaw=152, tilt=lambda u: (-30 * sm(u, .85, 1.1) * (1 - sm(u, 1.25, 1.7)), 0), path=lambda u: (-33 - 6.9 * sm(u, .9, 1.7) ** .6, -5.5 - 9.2 * sm(u, .9, 1.7), .15 + .22 * sm(u, .9, 1.7) + .75 * math.sin(math.pi * sm(u, .9, 1.7)))), cam=((-38.5, -3.2, 1.7), (-33.2, -11.7, 1.2), 56), fx=e25),
  "c26": dict(k=2.3, B=P("c26", 0, (-.3, -1.), -75, mic="L"), cam=rel("B", 28, 2.3, 1.)),
  "c27": dict(k=2.6, A=P("c27", 0, (-39.9, -14.7, .37), 20, hd=-98), cam=((-39.9, -12.6, 1.57), (-40.1, -14.7, 1.02), 40), fx=e27),
  "c28": dict(k=1.5, A=P("c28", 0, (-40.1, -14.9, .37), 0), cam=fixed(lambda c, u: ((-39., -15.2, 1.8), CH["A"].at("chest"), 50)), fx=e28),
@@ -350,16 +364,16 @@ D = {  # k=決めコマ(カット内の秒)
  "c67": dict(k=1.2, A=P("c67", 0, yaw=90, path=lambda u: (*lerp((-17, 0), aD, sm(u, 0, 1.9)), ab.ground(*aD) + 13 * max(0., 1 - (u / 1.9) ** 2))), cam=((-1.5, -4.5, 1.6), (-11.6, 0, 6.6), 42), fx=e67),
  "c68": dict(k=2., A=P("c68", 0, aD, 90), cam=rel("A", -48, 2.3, .95), fx=e68),
  "c69": dict(k=3.2, A=P("c12", 0, aD, 90), B=P("c69", 0, yaw=-90, mic="L", path=lambda u: (3.4 - 2.4 * math.floor(u / 1.2), 0)), cam=((-11.3, -1.5, 1.72), (-3, .2, 1.25), 36), fx=e69),
- "c70": dict(k=2.3, A=P("c70", 0, aD, 90, fist="R"), B=P("c12", 0, bD, -90, mic="L"), cam=SIDE, fx=e70),
- "c71": dict(k=1.5, A=P("c70", 2.3, aD, 90, fist="R", hold=3.), B=P("c12", 0, bD, -90, mic="L"), cam=((-11.6, -2.6, .55), (-6.9, 0, .95), 40), fx=e70),
- "c72": dict(k=.95, A=P("c72_0", 0, aD, 90, fist="R"), B=P("c72_1", 0, (-6.9, 0), -90, mic="handR"), cam=SIDE, fx=e72),
- "c73": dict(k=1.8, A=P("c72_0", .9, aD, 90, hold=1., fist="R"), B=P("c73", 0, bD, -90, mic=("stuck", -7.3, 0, (.08, 0, 1))), cam=((-5.4, -3.6, 1.5), (-7.5, 0, .62), 32), fx=e73),
+ "c70": dict(k=2.3, A=P("c70", 0, aD, 90), B=P("c12", 0, bD, -90, mic="L"), cam=SIDE, fx=e70),
+ "c71": dict(k=1.5, A=P("c70", 2.3, aD, 90, hold=3.), B=P("c12", 0, bD, -90, mic="L"), cam=((-11.6, -2.6, .55), (-6.9, 0, .95), 40), fx=e70),
+ "c72": dict(k=.95, A=P("c72_0", 0, aD, 90), B=P("c72_1", 0, (-6.9, 0), -90, mic="handR"), cam=SIDE, fx=e72),
+ "c73": dict(k=1.8, A=P("c72_0", .9, aD, 90, hold=1.), B=P("c73", 0, bD, -90, mic=("stuck", -7.3, 0, (.08, 0, 1))), cam=((-5.4, -3.6, 1.5), (-7.5, 0, .62), 32), fx=e73),
  "c74": dict(k=1.6, A=P("c74", 0, aD, 90), B=P("c12", 0, bD, -90, mic=("stuck", -7.3, 0, (.08, 0, 1))), cam=((-7.2, -7, 1.4), (-8.3, 0, 1.3), 27), fx=e74),
  "c75": dict(k=2.4, A=P("c75", 0, aD, 90), B=P("c12", 1, bD, -90, mic=("stuck", -7.3, 0, (.08, 0, 1))), cam=((-6.6, -5, .7), (-8.9, 0, .95), 30), fx=e75),
  "c76": dict(k=2.3, A=P("c76", 0, aD, 90), B=P("c12", 2, bD, -90, mic=("stuck", -7.3, 0, (.08, 0, 1))), cam=rel("A", -42, 2.1, .95), fx=e76),
  "c77": dict(k=1.9, A=P("c76", 3.9, aD, 90), B=P("c77", 0, (-6.2, .4), -90, mic=("stuck", -7.3, 0, (.08, 0, 1))), cam=((-10.4, -5.8, 1.5), (-7., .3, 1.05), 32), fx=lambda E: E.aura(3, 8, 25)),
  "c78": dict(k=1.3, A=P("c78", 0, aD, 90), cam=rel("A", -14, .36), fx=lambda E: E.aura(2, 8, 8)),
- "c79": dict(k=2.8, A=P("c79", 0, aD, 90, fist="LR", face=dict(clench=1)), cam=rel("A", -28, .62), fx=e79),
+ "c79": dict(k=2.8, A=P("c79", 0, aD, 90, face=dict(clench=1)), cam=rel("A", -28, .62), fx=e79),
  "c80": dict(k=2.2, A=P("c80", 0, yaw=90, path=lambda u: (*aD, ab.ground(*aD) - 1.3 * sm(u, 1.2, 3.9))), B=P("c12", 0, (-5.4, 1.2), -90, mic=("stuck", -7.3, 0, (.08, 0, 1))), cam=((-12.6, -3.2, .9), (-8.7, .2, 4.6), 72), fx=e80),
  "c81": dict(k=.6, B=P("c12", 0, (-5.4, 1.2), -90, mic=("stuck", -7.3, 0, (.08, 0, 1))), cam=((-3.4, -7.5, 1.6), (-7.6, 0, 1.9), 46), fx=e81),
  "c82": dict(k=2.4, B=P("c12", 0, bD, -90, mic=("stuck", -7.3, 0, (.08, 0, 1))), cam=((17, -7.5, 5.5), (-40, 4, 8.5), 50), fx=lambda E: E.L.append(((8, -9, 13), 9000, 2.))),
@@ -368,6 +382,17 @@ D = {  # k=決めコマ(カット内の秒)
  "c85": dict(k=2., B=P("c85", 0, bD, 90, mic="L"), cam=((-9.3, -2.2, .5), (-2.2, .4, 1.25), 36), fx=lambda E: dot(E, E.b.at("toe.L") * (1, 1, 0) + (-.5, -.35, .04))),
 }
 assert list(D) == IDS and all(0 <= d["k"] <= s for d, s in zip(D.values(), SEC)) and all(s["clip"] in PICK for d in D.values() for w in "AB" if (s := d.get(w)))
+def ways():
+    """全カットの体と両手の作り方を1行ずつ出し、決まり(体=Kimodo、指=Handcraft、スタンドを握る手だけ例外)から外れたら止める"""
+    T_ = {a["name"] for a in AM.read_glb(GLB)[0]["animations"]}; made = {f"motion/{'gpx' if f.stem == 'gp' else f.stem}/{q['id']}.npz" for f in [*(H.parent / "motion").glob("*_[0-9].json"), H.parent / "motion/gp.json"] for q in json.loads(f.read_text(encoding="utf-8")) if "prompt" in q}; ng = []      # made=Kimodoに文章を渡して作った動き
+    for c, d in D.items():
+        for w in "AB":
+            if w not in d: continue
+            s = d[w]; f = PICK[s["clip"]]; g = held(s.get("mic")); r = {q: "スタンドの握り(例外: 柄の太さに合わせる)" if q in g else "Handcraft " + s["hands"][q]["clip"] if q in s["hands"] and f"{s['hands'][q]['clip']}_{q.lower()}" in T_ else "NG" for q in "LR"}; ok = f in made and (H.parent / f).exists()
+            print("方法", c + w, "体 Kimodo" if ok else "体 NG", f, "| 左手", r["L"], "| 右手", r["R"], flush=True); ok and "NG" not in r.values() and not set(g) & set(s["hands"]) or ng.append(c + w)
+    ng += sorted(set(HANDS) - set(PICK))
+    if ng: raise SystemExit(f"体がKimodoでない、または手の作り方が決まっていないカット: {ng}")
+ways()
 
 
 def look(p, q, f): cam.location = p; d = Vector(q) - Vector(p); cam.rotation_euler = (0, 0, 0) if abs(d.x) + abs(d.y) < 1e-3 else d.to_track_quat("-Z", "Y").to_euler(); cam.data.angle = math.radians(f); bpy.context.scene["px_k"] = 2 * math.tan(math.radians(f) / 2) / RW; bpy.context.view_layer.update()      # px_k=距離1mで1画素が何m(布目を消す距離に使う)

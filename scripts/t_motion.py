@@ -27,14 +27,15 @@ def film(i, n, hz=12, only=""):
             e = o.evaluated_get(dg); m = e.to_mesh(); M = np.array(e.matrix_world); v = np.empty(len(m.vertices) * 3, "f"); m.vertices.foreach_get("co", v); v = v.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]; assert len(v) == len(k), (o.name, len(v), len(k)); m.calc_loop_triangles(); t = np.empty(len(m.loop_triangles) * 3, "i"); m.loop_triangles.foreach_get("vertices", t); t = t.reshape(-1, 3); e.to_mesh_clear()
             for p in set(k) - {""}:
                 Q.setdefault(p, []).append(v[k == p])
-                if p[:5] in ("trunk", "leg.L", "leg.R"): T3.setdefault(p, []).append((v, t[(k[t] == p).all(1)]))
+                if p == "trunk": T3.setdefault(p, []).append((v, t[(k[t] == p).all(1)]))
+                if p[:3] == "leg": [T3.setdefault(b + p[3:], []).append((v, t[((k[t] == p) & np.char.startswith(f[t], b)).all(1)])) for b in ("thigh", "shin")]      # 折った脚では、すねの面を太ももの内側と数えないよう分ける
                 if p[:4] == "hand": [G.setdefault(q, []).append(v[(k == p) & (f == q)]) for q in set(f[k == p])]
         return {p: np.concatenate(x) for p, x in Q.items()}, {p: np.concatenate(x) for p, x in G.items()}, T3
 
     def deep(s, Q, T3):
         """手の点が、骨の軸から見て体のいちばん外の面より内側にある深さ(左, 右)cm"""
         w = lambda b, k=0.: np.array(s.at(b, k)); out = [0., 0.]
-        for p, a, b in (("trunk", w("hips"), w("chest", 1.)), ("leg.L", w("thigh.L"), w("shin.L")), ("leg.R", w("thigh.R"), w("shin.R"))):
+        for p, a, b in (("trunk", w("hips"), w("chest", 1.)), *((f"{x}.{d}", w(f"{x}.{d}"), w(f"{y}.{d}")) for x, y in (("thigh", "shin"), ("shin", "foot")) for d in "LR")):
             if p not in T3: continue
             n = 0; V, t = [], []
             for v, f in T3[p]: V.append(v); t.append(f + n); n += len(v)
@@ -58,7 +59,7 @@ def film(i, n, hz=12, only=""):
                 for k in "LR" if mode == "both" else mode[-1]:
                     for g, v in G.items():
                         if g[-1] == k: h = (v - b) @ ax; on = (h > .78) & (h < 1.18); x = np.linalg.norm(v - b - h[:, None] * ax, axis=1)[on]; FG.setdefault(g, []).append((x.min() - .0079) * 1000 if on.any() else 999.)
-                BS.append((*b[:2], b[2] - .1215 * max(0., 1 - ax[2] ** 2) ** .5 - M[2, 3])); q = np.concatenate([Q["foot." + k] for k in "LR"]); q = q[q[:, 2] < M[2, 3] + .05 + max(0., BS[-1][2])]; SH.append((np.linalg.norm(q[:, :2] - b[:2], axis=1).min() - .13) * 100 if len(q) else 99.)
+                BS.append((*b[:2], b[2] - .1215 * max(0., 1 - ax[2] ** 2) ** .5 - M[2, 3])); q = np.concatenate([Q["foot." + k] for k in "LR"]); q = q[abs(q[:, 2] - M[2, 3] - BS[-1][2] - .015) < .035]; SH.append((np.linalg.norm(q[:, :2] - b[:2], axis=1).min() - .13) * 100 if len(q) else 99.)
         sl = []
         for k in "LR":
             v = []
@@ -72,7 +73,7 @@ def film(i, n, hz=12, only=""):
         """決めコマで、靴の真下の面(街・車など)と靴の底の差cm(+は浮き)"""
         d, s = F.D[c], F.CH[w]; u = d["k"]; F.ab.pose(F.START[c] + u); F.props(F.START[c] + u); s.pose(u, F.START[c] + u, raw=True, **d[w]); vl.update(); Q = skin(s)[0]
         for o in CHAR: o.hide_viewport = True
-        mv = [(o, o.hide_viewport) for o in F.MICS]; [setattr(o, "hide_viewport", True) for o in F.MICS]; vl.update(); dg = bpy.context.evaluated_depsgraph_get(); out = []
+        mv = [(o, o.hide_viewport) for o in (*F.MICS, F.FIG)]; [setattr(o, "hide_viewport", True) for o, _ in mv]; vl.update(); dg = bpy.context.evaluated_depsgraph_get(); out = []
         for k in "LR":
             q = Q["foot." + k]; p = q[q[:, 2].argmin()]; h = sc.ray_cast(dg, Vector(p) + Vector((0, 0, .4)), Vector((0, 0, -1)), distance=4.); out.append((p[2] - h[1].z) * 100 if h[0] else None)
         [o.__setattr__("hide_viewport", v) for o, v in mv]; return [None if x is None else r1(x)[0] for x in out]
