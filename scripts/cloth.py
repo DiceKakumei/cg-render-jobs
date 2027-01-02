@@ -51,9 +51,12 @@ class Sock:
 
 
 # 織り: (組織, たて糸の間隔m, よこ糸の間隔m, 組織の数, 糸むらの強さ, 引きで見える筋の強さ, 織り目の濃淡の強さ)。綾は (表に浮く本数, 沈む本数)
-# 糸の間隔 = 25.4mm ÷ 1インチの本数。本数は作業着の太綾 64x42・帆布寄りの太綾 72x46・梳毛スーツ 68x60・ブロード 110x70・天竺 30ウェール/40コース 前後を目安にした(一般的な規格の値。出典は未確認)
-WEAVE = dict(drill=("twill", .00040, .00060, (3, 1), .40, .21, 1.), canvas=("twill", .00035, .00055, (2, 1), .42, .19, 1.), suiting=("twill", .00037, .00042, (2, 2), .30, .16, .9), poplin=("twill", .00023, .00036, (1, 1), .22, .05, .6),
-             jersey=("knit", .00085, .00064, None, .45, .20, .8), wool=("fuzz", .0012, .0012, None, .5, .16, .5), satin=("satin", .00012, .00030, None, .35, .07, .4))
+# 糸の間隔 = 25.4mm ÷ 1インチの本数。本数は作業着の太綾 64x42・帆布寄りの太綾 72x46・梳毛スーツ 68x60・ブロード 110x70・天竺 30ウェール/40コース 前後を目安にした(一般的な規格の値。出典は未確認)。画面で読めるよう、綾と平はその約1.3倍に広げた
+WEAVE = dict(drill=("twill", .00052, .00078, (3, 1), .40, .15, 1.), canvas=("twill", .00046, .00072, (2, 1), .42, .08, 1.), suiting=("twill", .00048, .00055, (2, 2), .30, .11, .9), poplin=("twill", .00030, .00047, (1, 1), .22, .05, .6),
+             jersey=("knit", .00085, .00064, None, .45, .20, .8), wool=("fuzz", .0012, .0012, None, .9, .26, .5), satin=("satin", .00012, .00030, None, .35, .07, .4))
+
+
+NEAR = (.40, .85)                                                # 織り目を弱め始める・消し終わる画素の大きさ(糸の間隔に対する割合。.85=1本あたり約1.2画素)
 
 
 def weave(k, u, v, kind):
@@ -101,11 +104,13 @@ def mat(name, rgb, rough=.85, grain=.0010, bump=.00025, mottle=.12, metal=0., st
     big = tex(14, 4); nor = None
     if weave_:
         _, pu, pv, _, _, streak, _ = WEAVE[weave_]; g_ = np.meshgrid(np.linspace(5, 5.06, 300), np.linspace(5, 5.06, 300)); mean = float(weave(NumOps, *g_, weave_)[0].mean()); t, h, far = weave(k, U, V, weave_)
-        near = Sock(k, rng(Sock(k, N.new("ShaderNodeCameraData").outputs[2]).o, max(pu, pv) * .3 / .00047, max(pu, pv) * 1.1 / .00047, 1., 0.))   # 1画素=距離×0.00047(約40mm・横1920)。糸が画素より細かくなる所で織り目を消す
+        pk = N.new("ShaderNodeAttribute"); pk.attribute_type = "VIEW_LAYER"; pk.attribute_name = "px_k"; pk = Sock(k, pk.outputs[2])           # 場面の値 px_k = 2*tan(画角/2)/画素数。1画素の大きさ=距離×px_k。無いときは .00047(約40mm・横1920)
+        near = Sock(k, rng((Sock(k, N.new("ShaderNodeCameraData").outputs[2]) * k.pick(k.less(pk, 1e-9), .00047, pk)).o, max(pu, pv) * NEAR[0], max(pu, pv) * NEAR[1], 1., 0.))   # 糸が画素より細かくなる所で織り目を消す
         fold = Sock(k, (lambda a: (setattr(a, "attribute_name", "fold"), a.outputs[2])[1])(N.new("ShaderNodeAttribute")))                          # しわの山を少し明るく、谷を暗く
         tone = (1 + near * (t * (1 / mean) - 1)) * (1 + far * (streak * 3.)) * (1 + k.m("MINIMUM", k.m("MAXIMUM", fold * 60., -.22), .14)); g = mix(1., col, tone.o, "MULTIPLY"); rg = mix(1., g, mix(rng(big, .3, .7, 0., 1.), (.95,) * 3 + (1,), (1.05,) * 3 + (1,)), "MULTIPLY"); g = rg
-        if crease:                                               # 小じわ: 斜めに伸びた細い折れ目(幅5～12mm、長さ20～80mm)
-            c1, c2 = k.abs(k.noise(U * 38. + V * 22., V * 85. - U * 20., 1.) - .5), k.abs(k.noise(U * 52. - V * 30., V * 70. + U * 34., 1.) - .5); nor = bumps((k.m("MINIMUM", c1 * 5., 1.) + .7 * k.m("MINIMUM", c2 * 5., 1.)).o, crease)
+        if crease:                                               # 小じわ: しわの大きい所だけに掛ける細い折れ目。平らな所は0
+            c1, c2 = k.abs(k.noise(U * 38. + V * 22., V * 85. - U * 20., 1.) - .5), k.abs(k.noise(U * 52. - V * 30., V * 70. + U * 34., 1.) - .5); nor = bumps(((k.m("MINIMUM", c1 * 5., 1.) + .7 * k.m("MINIMUM", c2 * 5., 1.)) * k.m("MINIMUM", k.m("MAXIMUM", (k.abs(fold) - .0015) * 400., 0.), 1.)).o, crease)
+        if weave_ == "wool": nor = bumps(k.noise(U * 9. + V * 2.5, V * 5. - U * 3., 1.).o, .010)                                  # 厚いウールのゆるい起伏。法線だけで、布の形は変えない
         nor = bumps((h * near).o, bump, nor)
     else:
         fine = tex(1 / grain, 2); g = mix(1., mix(1., col, mix(rng(fine, .25, .75, 0., 1.), (1 - mottle,) * 3 + (1,), (1 + mottle,) * 3 + (1,)), "MULTIPLY"), mix(rng(big, .3, .7, 0., 1.), (.90,) * 3 + (1,), (1.10,) * 3 + (1,)), "MULTIPLY"); nor = bumps(fine, bump)
@@ -148,14 +153,43 @@ def thick(ob, t, inner=None):
     ob.data.set_sharp_from_angle(angle=math.radians(62)); return ob
 
 
+def flat(V, F, uv, isl):
+    """布目を布どおりの寸法にする。面の角ごとのuvを初めの形にして、面を曲げずに平らに広げる(ARAP)。isl=面ごとの型紙の番号(ちがう番号の間は縫い目=切れる)。→ 角ごとのuv"""
+    V, uv = np.asarray(V, float), np.asarray(uv, float); ids, W, T, TI, c = {}, [], [], [], 0
+    for f, s in zip(F, isl):
+        q = [ids.setdefault((s, int(i), round(uv[c + k][0] / .05 + .0123)), len(ids)) for k, i in enumerate(f)]; W += q; c += len(f)
+        for k in range(1, len(f) - 1): T.append((q[0], q[k], q[k + 1])); TI.append((f[0], f[k], f[k + 1]))
+    n, W, T = len(ids), np.array(W), np.array(T); X = np.zeros((n, 2)); X[W] = uv; X0 = X.copy(); P = V[np.array(TI)]; a, b = P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]; la = np.linalg.norm(a, axis=1); ex = (a * b).sum(1) / la; ey = np.sqrt(np.maximum((b * b).sum(1) - ex ** 2, 1e-14))
+    d1, d2 = X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]; sg = np.sign((d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]).sum()); Q = np.zeros((len(T), 3, 2)); Q[:, 1, 0] = la; Q[:, 2, 0] = ex; Q[:, 2, 1] = ey * sg; L = np.eye(n) * 1e-4; E = []
+    for i, j, k in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
+        u, v = Q[:, i] - Q[:, k], Q[:, j] - Q[:, k]; w = np.maximum(.5 * (u * v).sum(1) / np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]), .05); E.append((T[:, i], T[:, j], w, Q[:, i] - Q[:, j])); [np.add.at(L, (p, q), r) for p, q, r in ((T[:, i], T[:, i], w), (T[:, j], T[:, j], w), (T[:, i], T[:, j], -w), (T[:, j], T[:, i], -w))]
+    L = np.linalg.inv(L)
+    for _ in range(60):
+        d = [X[i] - X[j] for i, j, _, _ in E]; t = np.arctan2(sum(w * (q[:, 0] * e[:, 1] - q[:, 1] * e[:, 0]) for e, (_, _, w, q) in zip(d, E)), sum(w * (q * e).sum(1) for e, (_, _, w, q) in zip(d, E))); r = X0 * 1e-4; co_, si = np.cos(t), np.sin(t)
+        for i, j, w, q in E: g = w[:, None] * np.stack([co_ * q[:, 0] - si * q[:, 1], si * q[:, 0] + co_ * q[:, 1]], 1); np.add.at(r, i, g); np.add.at(r, j, -g)
+        X = L @ r
+    return X[W]
+
+
+def stretch(V, F, uv):
+    """面ごとの布目の伸びの偏り(最大÷最小。1=布どおり) と面積"""
+    V, uv = np.asarray(V, float), np.asarray(uv, float); o, A, c = [], [], 0
+    for f in F:
+        p, q = V[list(f)], uv[c:c + len(f)]; c += len(f); a, b = p[1] - p[0], p[2] - p[0]; la = np.linalg.norm(a); x = a @ b / la; y = math.sqrt(max(b @ b - x * x, 1e-16)); s = np.linalg.svd(np.stack([q[1] - q[0], q[2] - q[0]], 1) @ np.linalg.inv([[la, x], [0, y]]), compute_uv=False); o.append(s[0] / max(s[1], 1e-9)); A.append(la * y)
+    return np.array(o), np.array(A)
+
+
 def garment(name, cage, mt, keep, level=2, ease=None, panel=None):
     """素体と同じ組み方のかごから、keep={"T":(最初の段,最後の段),...} の段だけを残して服の面にする"""
     V, lab = cage["V"], cage["lab"]; ok = [k in keep and keep[k][0] <= i <= keep[k][1] for k, i in lab]
-    F = [f for f in cage["F"] if all(ok[i] for i in f)]; use = sorted({i for f in F for i in f}); re = {o: n for n, o in enumerate(use)}; uv = []
+    F = [f for f in cage["F"] if all(ok[i] for i in f)]; use = sorted({i for f in F for i in f}); re = {o: n for n, o in enumerate(use)}; uv, isl = [], []; up = lambda z: rig.sm((z - 1.33) / .08)
     for f in F:
         P = V[list(f)]; c = P.mean(0); arm = all(lab[i][0] == "A" or abs(V[i][0]) > .168 for i in f) and any(lab[i][0] == "A" for i in f); leg = any(lab[i][0] in "LF" for i in f)
-        q = (P[:, 2] - 1.44, P[:, 1] - .008, P[:, 0], .055) if arm else (P[:, 0] - math.copysign(.092, c[0]), P[:, 1], P[:, 2], .085) if leg else (P[:, 0], -P[:, 1], P[:, 2], .165)
+        # 布目の初めの形。胴は前と後ろの2枚(肩とわきが縫い目)、袖は下、ズボンは内またで切る
+        s, h = math.copysign(1, c[0]), 1 if c[1] < .005 else -1; k = up(P[:, 2]); isl.append(("A" if arm else "L" if leg else "T", s if arm or leg else h))
+        q = (P[:, 1] - .008, P[:, 2] - 1.44, P[:, 0], -.055) if arm else (P[:, 1], s * P[:, 0] - .092, P[:, 2], s * .085) if leg else (h * P[:, 0], h * (.005 - P[:, 1]) * (1 - k) + .11 * k, P[:, 2] + .8 * k * (h * P[:, 1] + .10), .165)
         t = np.arctan2(q[0], q[1]); t = t[0] + (t - t[0] + math.pi) % (2 * math.pi) - math.pi; uv += [(a * q[3] + 5, b + 5) for a, b in zip(t, q[2])]
+    if "F" not in keep: uv = flat(V, F, uv, isl)               # 靴は、泥の高さに v を使うのでそのまま
     ob = mesh(name, V[use], [[re[i] for i in f] for f in F], mt, uv)
     if panel:                                                   # 型紙の番号。panel(部位, 段, 輪の中の列, 左右)
         def pn(f): L = [lab[i] for i in f]; k = next((k for k in "AL" if any(l[0] == k for l in L)), "T"); c = sorted(cage["col"][i] for i in f if k != "A" or lab[i][0] == "A"); return panel(k, min(l[1] for l in L if l[0] in k + "T"), c[-1] if c[0] == 0 and c[-1] == dict(A=7, L=11, T=99)[k] else c[0], V[list(f)][:, 0].mean())
@@ -217,16 +251,17 @@ def creases(P, sets):
     return d
 
 
+HANG = {}                                                        # 物の名前 → [(姿勢の信号, ずれ)]。しわでなく、物ごとに決めた動き(ももの上に乗る革袋)
 FLEX = {}                                                        # 服の名前 → (元の点, [(形の名前, 姿勢の信号, ずれ)])
 
 
 def rumple(ob, sets, quiet=None, big=.0012, pose=(), keyed=False, cap=None):
     """布のしわを形で付ける(布の計算はしない)。quiet(P)=0～1 の割合で静める(ポケット・縫い目の下)。
-    pose=[(信号の名前, sets, relax(P))]: 関節の曲がりで強さが変わるしわ。relax=張って基本のしわが消える割合。flex() が形(シェイプキー)にする。
+    pose=[(信号の名前, sets, relax(P))]: 関節の曲がりで強さが変わるしわ。relax=張って基本のしわが消える割合。4つ目(あれば)=残す割合(深く曲げると布がつぶれる所で、面が裏返るのを防ぐ)。flex() が形(シェイプキー)にする。
     keyed=True: 基本のしわも形に入れ、元の面は変えない(Bのコートが当たる形を保つ)。cap=外へ出る高さの上限m"""
     P, N = co(ob), nrm(ob); q = 1 - (quiet(P) if quiet else np.zeros(len(P))); lim = (lambda d: np.where(d > 0, cap * np.tanh(d / cap), d)) if cap else (lambda d: d); f = folder(P, [p.vertices[:] for p in ob.data.polygons])
     d = creases(P, sets) + big * np.array([noise.noise(Vector((p[0] * 17, p[1] * 17, p[2] * 11))) for p in P]); d0 = lim(d * q); B = f(N * d0[:, None]); K = [("base", None, B)] if keyed else []
-    for name, st, relax in pose: K.append((name, name, f(N * lim(d0 * (1 - (relax(P) if relax else 0)) + creases(P, st) * q)[:, None]) - B))
+    for name, st, relax, *fade in pose: K.append((name, name, (f(N * lim(d0 * (1 - (relax(P) if relax else 0)) + creases(P, st) * q)[:, None]) - B) * (fade[0](P)[:, None] if fade else 1)))
     ob.data.attributes.new("fold", "FLOAT", "POINT").data.foreach_set("value", d0.astype("f4"))
     if not keyed: setco(ob, P + B)
     if K: FLEX[ob.name] = (P if keyed else P + B, K)
@@ -236,8 +271,9 @@ def rumple(ob, sets, quiet=None, big=.0012, pose=(), keyed=False, cap=None):
 def signal(name):
     """姿勢の信号 0～1 を、骨の向き(親から見た四元数)の式にする。→ (式, [骨])。1つめの骨の四元数=p,q,r,s(w,x,y,z)、2つめ=t,u,v,w。角度に連続で、式は Blender の簡易式だけを使う"""
     k, _, s = name.partition("."); Q = ("pqrs", "tuvw"); up = lambda q: "asin(max(-1,min(1,2*({2}*{3}+{0}*{1}))))".format(*q); ben = lambda q: "atan2(2*({2}*{3}+{0}*{1}),1-2*({1}*{1}+{3}*{3}))".format(*q); sw = lambda q: "acos(max(-1,min(1,1-2*({1}*{1}+{3}*{3}))))".format(*q); tw = lambda q: "atan2(2*{0}*{2},{0}*{0}-{2}*{2})".format(*q)
-    e, b, lo, hi = dict(elbow=(sw(Q[0]), ["forearm." + s], .35, 1.75), knee=(sw(Q[0]), ["shin." + s], .35, 1.90), hip=(ben(Q[0]), ["thigh." + s], .25, 1.70), lift=(up(Q[0]) + "+" + up(Q[1]), ["upper_arm." + s, "shoulder." + s], -.50, .80),
-                        reach=(("" if s == "L" else "-") + "asin(max(-1,min(1,2*(q*r-p*s))))", ["upper_arm." + s], .30, 1.30), bend=(ben(Q[0]) + "+" + ben(Q[1]), ["spine", "chest"], .20, 1.00), twist=(("" if s == "L" else "-") + "(" + tw(Q[0]) + "+" + tw(Q[1]) + ")", ["spine", "chest"], .12, .60))[k]
+    e, b, lo, hi = dict(elbow=(sw(Q[0]), ["forearm." + s], .30, 1.55), knee=(sw(Q[0]), ["shin." + s], .30, 1.75), hip=(ben(Q[0]), ["thigh." + s], .25, 1.55), lift=(up(Q[0]) + "+" + up(Q[1]), ["upper_arm." + s, "shoulder." + s], -.50, .80),
+                         down=(up(Q[0]) + "+" + up(Q[1]), ["upper_arm." + s, "shoulder." + s], -.30, -1.15), reach=(("" if s == "L" else "-") + "asin(max(-1,min(1,2*(q*r-p*s))))", ["upper_arm." + s], .30, 1.30), bend=(ben(Q[0]) + "+" + ben(Q[1]), ["spine", "chest"], .08, .75), twist=(("" if s == "L" else "-") + "(" + tw(Q[0]) + "+" + tw(Q[1]) + ")", ["spine", "chest"], .12, .60))[k]
+    if lo > hi: e, lo, hi = f"-({e})", -lo, -hi
     return f"smoothstep({lo},{hi},{e})", b
 
 
@@ -247,13 +283,13 @@ def flex(obs, arm, warp=None):
     T = {}; maps = warp
     for ob in obs:
         warp = maps(ob) if maps else None
-        h = ob.get("_host"); mt = ob.data.materials[0].name if ob.type == "MESH" and ob.data.materials else ""; P = co(ob)
-        if h not in FLEX or ob.get("_rigid") or "leather" in mt or mt in ("A_tan", "A_lthread"): warp and setco(ob, warp(P)); continue
-        if h not in T: kd = KDTree(len(FLEX[h][0])); [kd.insert(p, i) for i, p in enumerate(FLEX[h][0])]; kd.balance(); T[h] = kd
-        J = np.zeros((len(P), 3), int); W = np.zeros((len(P), 3))
-        for i, p in enumerate(P):
+        h = ob.name if ob.name in FLEX else ob.get("_host"); mt = ob.data.materials[0].name if ob.type == "MESH" and ob.data.materials else ""; P = co(ob)
+        if ob.name not in HANG and (h not in FLEX or ob.get("_rigid") or "leather" in mt or mt in ("A_tan", "A_lthread")): warp and setco(ob, warp(P)); continue
+        if ob.name not in HANG and h not in T: kd = KDTree(len(FLEX[h][0])); [kd.insert(p, i) for i, p in enumerate(FLEX[h][0])]; kd.balance(); T[h] = kd
+        J = np.zeros((len(P), 3), int); W = np.ones((len(P), 3))
+        for i, p in enumerate(() if ob.name in HANG else P):
             for c, (_, k, r) in enumerate(T[h].find_n(p, 3)): J[i, c], W[i, c] = k, 1 / (r + 1e-5)
-        W /= W.sum(1, keepdims=True); B = warp(P) if warp else P; K = [(n, g, (d[J] * W[..., None]).sum(1)) for n, g, d in FLEX[h][1]]; K = [k for k in K if np.abs(k[2]).max() > 2e-4]; setco(ob, B)
+        W /= W.sum(1, keepdims=True); B = warp(P) if warp else P; K = [(g, g, d) for g, d in HANG[ob.name]] if ob.name in HANG else [(n, g, (d[J] * W[..., None]).sum(1)) for n, g, d in FLEX[h][1]]; K = [k for k in K if np.abs(k[2]).max() > 2e-4]; setco(ob, B)
         if not K: continue
         ob.shape_key_add(name="Basis")
         for n, g, d in K:
@@ -263,7 +299,7 @@ def flex(obs, arm, warp=None):
             for b, q in zip(bs, ("pqrs", "tuvw")):
                 for v, c in zip(q, "WXYZ"): x = dr.variables.new(); x.name = v; x.type = "TRANSFORMS"; t = x.targets[0]; t.id = arm; t.bone_target = b; t.transform_type = "ROT_" + c; t.rotation_mode = "QUATERNION"; t.transform_space = "LOCAL_SPACE"
             assert len(e) < 256, len(e); dr.expression = e
-    FLEX.clear()
+    FLEX.clear(); HANG.clear()
 
 
 def boxes(P, lst, kind="T", s=0):
@@ -296,7 +332,9 @@ def grid(name, G, mt, t=.0012, level=1, inner=None):
     """点の格子 [行][列][3] を面にする"""
     G = np.asarray(G, float); n, m = G.shape[:2]; F = [(i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j) for i in range(n - 1) for j in range(m - 1)]
     u = np.concatenate([np.zeros((n, 1)), np.cumsum(np.linalg.norm(np.diff(G, axis=1), axis=2), 1)], 1); v = np.concatenate([np.zeros((1, m)), np.cumsum(np.linalg.norm(np.diff(G, axis=0), axis=2), 0)], 0)
-    ob = sub(mesh(name, G.reshape(-1, 3), F, mt, np.stack([u, -v], -1).reshape(-1, 2) + 3), level)
+    uv = np.stack([u[:, -1:] / 2 - u, -v], -1).reshape(-1, 2) + 3   # 表から見て鏡写しにしない(綾の向きが身頃と逆になり、重なりで杉綾に見える)
+    if n * m < 1500: uv[np.array(F).ravel()] = flat(G.reshape(-1, 3), F, uv[np.array(F).ravel()], [0] * len(F))   # えりのように行ごとに長さがちがう布で、布目が斜めにずれていくのを防ぐ
+    ob = sub(mesh(name, G.reshape(-1, 3), F, mt, uv), level)
     return thick(ob, t, inner) if t else ob
 
 
@@ -356,6 +394,12 @@ def lathe(name, prof, p, n, mt, seg=28, ring=False):
 
 
 def knob(name, p, n, r, h, mt): return lathe(name, [(r * .80, -.001), (r, h * .25), (r, h * .7), (r * .88, h), (r * .70, h * .92), (r * .15, h * .80)], p, n, mt)
+
+
+def button(name, p, n, r, h, mt, hole):
+    """ふちが高く、中に4つ穴があるボタン。→ [本体, 穴]"""
+    a = np.asarray(n, float); a = a / np.linalg.norm(a); u = np.cross(a, (0, 0, 1.)); u /= np.linalg.norm(u); v = np.cross(a, u); q = np.asarray(p, float) + a * h * .62
+    return [lathe(name, [(r * .90, -.001), (r, h * .30), (r, h * .75), (r * .94, h), (r * .82, h), (r * .72, h * .62), (r * .05, h * .58)], p, n, mt), tubes(name + "_h", [[q + (u * i + v * j) * r * .21 - a * .0004, q + (u * i + v * j) * r * .21 + a * .0003] for i in (1, -1) for j in (1, -1)], r * .11, hole, 8)]
 
 
 def box(name, size, p, rot, mt, bevel=.0012):
@@ -461,8 +505,8 @@ def W(ob): return ob["_w"]
 HOST = {}
 
 
-def bind(ob, arm, m, host=None, rigid=None, hand=False):
-    """host=この服と同じ動き(いちばん近い点の重み)、rigid=この点の重みで固い物として動く"""
+def bind(ob, arm, m, host=None, rigid=None, hand=False, extra=None):
+    """host=この服と同じ動き(いちばん近い点の重み)、rigid=この点の重みで固い物として動く、extra=点の列→{骨: 割合}(その分だけ、別の骨に付け替える)"""
     ob["_host"] = host.name if host else ob.name; ob["_rigid"] = int(rigid is not None)
     if host is None and rigid is None:
         rig.skin(ob, arm, m, hand=hand); nm = [g.name for g in ob.vertex_groups if g.name in arm.data.bones]; M = np.zeros((len(ob.data.vertices), len(nm)))
@@ -476,6 +520,7 @@ def bind(ob, arm, m, host=None, rigid=None, hand=False):
         q = kd.find_n(p, 4)
         if p[2] < .78 and p[2] > .15 and abs(p[0]) < .30: q = [x for x in q if x[0][0] * p[0] > 0] or q   # 反対の脚の重みを拾わない
         w = np.array([1 / (d + 1e-4) for _, _, d in q]); A[i] = (w[:, None] * M[[j for _, j, _ in q]]).sum(0) / w.sum()
+    for k, w in (extra(P) if extra else {}).items(): A *= 1 - w[:, None]; A[:, nm.index(k)] += w
     A[A < 2e-3] = 0; A /= A.sum(1, keepdims=True); n = len(ob.data.vertices)
     for j, k in enumerate(nm):
         if not A[:, j].any(): continue

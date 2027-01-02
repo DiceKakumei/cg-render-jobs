@@ -37,7 +37,8 @@ def p_kneel():                                                 # 片膝をつい
     import ai_motion, cg_retarget; R = cg_retarget.Rig(arm); c = ai_motion.load_kimodo("motion/gpx/gp_1a.npz"); W, h, _ = R.pose(c, c.frames[-1]); h.x = h.y = 0; R.apply(W, h)
 def pose(f):
     for pb in PB: pb.rotation_mode = "QUATERNION"; pb.matrix_basis = Matrix()
-    f(); bpy.context.view_layer.update()
+    f(); bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
+    print("@しわの強さ", f.__name__, {o.name: {k.name: round(k.value, 2) for k in o.evaluated_get(dg).data.shape_keys.key_blocks[1:]} for o in obs if o.name in ("A_jacket", "A_pants", "A_cuff1", "A_bag1", "B_jacket", "B_slacks")})   # ドライバーが効いているか
     if who != "A": st.clear(); [K.swing(arm, st) for _ in range(40)]; bpy.context.view_layer.update()
 
 
@@ -52,7 +53,7 @@ def shoot(name, at, d, H, res, clear=True, dist=6.):
     if only and not any(name.startswith(o) for o in only): return
     at, d = Vector(at), Vector(d).normalized(); cam.location = at + d * dist; cam.rotation_euler = d.to_track_quat("Z", "Y").to_euler(); cam.data.angle = 2 * math.atan(H / 2 / dist); side = Vector((0, 0, 1)).cross(d).normalized()
     for o, p in zip(lo, (at + d * 3 - side * 1.6 + Vector((0, 0, 1.9)), at + d * 2.6 + side * 2.4 + Vector((0, 0, .3)), at - d * 2.4 + side * 1.4 + Vector((0, 0, 1.6)))): o.location = p; o.rotation_euler = (o.location - at).to_track_quat("Z", "Y").to_euler()
-    bg.inputs[1].default_value = .42; sc.render.film_transparent = clear; sc.render.resolution_x, sc.render.resolution_y = res; sc.render.filepath = str(pathlib.Path("out").resolve() / f"{who}_{name}.png"); bpy.ops.render.render(write_still=True)
+    sc["px_k"] = 2 * math.tan(cam.data.angle / 2) / res[1]; bg.inputs[1].default_value = .42; sc.render.film_transparent = clear; sc.render.resolution_x, sc.render.resolution_y = res; sc.render.filepath = str(pathlib.Path("out").resolve() / f"{who}_{name}.png"); bpy.ops.render.render(write_still=True)
 
 
 H, cz = dict(A=(1376 / 717, .915), B=(1376 / 689, .898)).get(who, (1376 / 654, .966))

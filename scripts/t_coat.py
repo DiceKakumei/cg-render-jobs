@@ -26,7 +26,7 @@ cam = bpy.data.objects.new("c", bpy.data.cameras.new("c")); sc.collection.object
 def shoot(name, d, at=(0, 0, .80), H=1.72, res=(620, 860), dist=6.):
     at, d = Vector(at), Vector(d).normalized(); cam.location = at + d * dist; cam.rotation_euler = d.to_track_quat("Z", "Y").to_euler(); cam.data.angle = 2 * math.atan(H / 2 / dist); side = Vector((0, 0, 1)).cross(d).normalized()
     for o, p in zip(lo, (at + d * 3 - side * 1.6 + Vector((0, 0, 1.9)), at + d * 2.6 + side * 2.4 + Vector((0, 0, .3)), at - d * 2.4 + side * 1.4 + Vector((0, 0, 1.6)))): o.location = p; o.rotation_euler = (o.location - at).to_track_quat("Z", "Y").to_euler()
-    sc.render.resolution_x, sc.render.resolution_y = res; sc.render.filepath = str(out / f"C_{part}_{name}.png"); bpy.ops.render.render(write_still=True)
+    sc["px_k"] = 2 * math.tan(cam.data.angle / 2) / res[1]; sc.render.resolution_x, sc.render.resolution_y = res; sc.render.filepath = str(out / f"C_{part}_{name}.png"); bpy.ops.render.render(write_still=True)
 
 
 V = dict(front=(0, -1, 0), diag=(-.7, -1, .12), left=(-1, 0, 0), back=(0, 1, 0))
