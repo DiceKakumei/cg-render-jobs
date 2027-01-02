@@ -191,7 +191,7 @@ def stand(way, mode, fwd=None, z=None, ax=None):
     床に立っている間、台座は床の同じ点から動かさない(手のほうが柄に合わせる)。歩くときと、手が高く上がるときだけ床から離す"""
     n = len(way); h, F, c, S = way[:, 0], way[:, 1] * (1, 1, 0), way[:, 2], way[:, 3:5]; F = F / np.linalg.norm(F, axis=1)[:, None]; side = [0] if mode[-1] == "L" else [1] if mode[-1] == "R" else [0, 1]; feet = np.concatenate([way[:, i] + (way[:, i + 1] - way[:, i]) * k for i in (5, 7) for k in (0, .5, 1, 1.5)])[:, :2]; A = np.array((0, 0, 1.)); up, g = np.zeros(n), np.full(n, 1.016)
     if mode.startswith("hand"):
-        l = np.maximum(0, c[:, 2] - TUBE[1]); up = .45 * np.tanh(l / .45); g = np.clip(c[:, 2], *TUBE); B = c[:, :2]; K = [k for k in runs(l < .005) if k[1] - k[0] > 4]
+        l = np.maximum(0, c[:, 2] - TUBE[1]); up = l; g = np.clip(c[:, 2], *TUBE); B = c[:, :2]; K = [k for k in runs(l < .005) if k[1] - k[0] > 4]
     else:
         L = np.stack([-F[:, 1], F[:, 0], 0 * F[:, 0]], 1); both = mode == "both"; f = fwd or (.30 if both else .31); walk = np.ptp(h[:, :2], 0).max() > .35
         if walk: w = np.ones(15) / 15; h, F, L = (np.stack([np.convolve(np.pad(x, 7, "edge"), w, "valid") for x in v.T], 1) for v in (h, F, L))

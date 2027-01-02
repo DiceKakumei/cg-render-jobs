@@ -132,7 +132,7 @@ def grip(s, W, P, mic):
     if m == "stuck": x, y, ax = a; return stand((x, y, ab.ground(x, y) + 1.0), ax)
     g, lo, hi, x, r0 = s.cut; i, j = int(lo), max(int(lo) + 1, math.ceil(hi)); k = (id(g), i, j, mic); B, ax, h = s.gr.get(k) or s.gr.setdefault(k, AM.stand(g.way[i:j + 1], m, *a)); x = min(max(x - i, 0.), len(B) - 1.); n = min(int(x), len(B) - 2); at = lambda v: v[n] + (v[n + 1] - v[n]) * (x - n)
     b = Vector(at(B)) - Vector((r0.x, r0.y, 0)); ax = Vector(ax); h = float(at(h)); F = W["hips"] @ Vector((0, -1, 0)); F.z = 0; F.normalize()
-    for d in "LR" if m == "both" else m[-1]: HA.hold(s.R, W, P, d, b + ax * (h + (.034 - .05 * (1 if d == "L" else -1) if m == "both" else 0)), ax, F)
+    for d in "LR" if m == "both" else m[-1]: HA.hold(s.R, W, P, d, b + ax * (h + (.034 - .05 * (1 if d == "L" else -1) if m == "both" else 0)), ax, F, P["forearm.R"] - P["upper_arm.R"] if m == "handR" else None)
     w = s.arm.matrix_world; stand(w @ (b + ax * 1.016), w.to_3x3() @ ax)
 
 
@@ -203,7 +203,7 @@ def e04(E): E.B.append(X.aura(*near(E.a, "forearm.R", .3), E.t, 32, n=18, e=22, 
 def near(s, bone, r): V, N = s.surf(9000); i = np.linalg.norm(V - s.at(bone, .5), axis=1) < r; return V[i], N[i]
 def e06(E): PWR(E); p = E.a.palm(); E.zap(p, (-1, 0, 1.3), 11, W=260)
 def e07(E): p = A_(MICTOP.matrix_world.translation); E.zap((-11, 0, 1.4), p, 11, W=90); E.zap(p, (*A_(MICFLOOR.matrix_world.translation)[:2], .02), 14, W=50); E.hit((*A_(MICFLOOR.matrix_world.translation)[:2], .03), (-.3, -.5, .8), E.u - 1.1, k=.5)
-def e08(E): HORN.data.energy = 1.6e5 * math.exp(-abs(E.u - 1.2) / .25); HORN.hide_render = FIG.hide_render = False; E.rim = .6
+def e08(E): HORN.data.energy = 1.6e5 * math.exp(-abs(E.u - 1.2) / .25); HORN.location.z = .25; FIG.location.z = 0; E.rim = .6
 def e11(E):
     h = E.u - 2.97; p = E.a.palm(); p[2] = .03; PWR(E, 16 if h > 0 else 8)
     if h > 0: st, hd = X.streaks(p, h + .18, 21, n=19, reach=8., life=.7, e=14.); E.B.append(st); E.L += [(p + (.1, -.3, .5), 110 * math.exp(-h / .5), .05), *[(q + (0, 0, .15), 12) for q in hd[:3]]]; E.hit(p, (0, 0, 1), h, 23, .6)
@@ -266,7 +266,7 @@ def e67(E): h = E.u - 1.9; E.aura(4, 10, 25); E.hit((-9, 0, .1), (0, 0, 1), h, k
 blink = lambda t: .25 + .75 * max(0., math.sin(t * 3.6)) ** 2
 def e68(E): k = blink(E.t); E.aura(3 + 7 * k, 8 + 14 * k, 20 + 70 * k)
 def e69(E): e68(E); E.lamp = 60; E.red = 14
-def e70(E): E.aura(8, 18, 25); p = E.a.palm(); E.B.append(X.aura(*near(E.a, "hand.R", .32), E.t, 52, n=22, e=32, size=(.06, .25))); E.L.append((p + (0, -.1, .1), (160 + 120 * sm(E.u, 0, 2)) * min(1., (np.linalg.norm(p - E.a.at("head", .5)) / .6) ** 2), .04)); E.rim = .6      # こぶしが顔の前にあるときは、顔が白く飛ばない強さへ下げる
+def e70(E): p = E.a.palm(); g = min(1., (np.linalg.norm(p - E.a.at("head", .5)) / .6) ** 2); E.aura(8, 18, 6 + 19 * g); E.B.append(X.aura(*near(E.a, "hand.R", .32), E.t, 52, n=int(7 + 15 * g), e=7 + 25 * g, size=(.06, .25))); E.L.append((p + (0, -.1, .1), (160 + 120 * sm(E.u, 0, 2)) * g, .04)); E.rim = .6      # こぶしが顔の前にあるときは、顔が白く飛ばない強さへ下げる
 def e72(E): e70(E); E.hit((-7.5, 0, .05), (0, 0, 1), E.u - .8, k=.4)
 def pin(E): horned(E, aD, 1.02, math.pi, (-10.5, .2, 3.6)); E.lin = 1.; E.rim = .6
 def e73(E): pin(E); E.aura(8, 20, 90)
@@ -288,7 +288,7 @@ D = {  # k=決めコマ(カット内の秒)
  "c05": dict(k=2.5, B=P("c05", 0, b0, -90, mic="L"), cam=rel("B", 38, 2.3, 1.)),
  "c06": dict(k=.9, A=P("c06", 0, a0, 90), cam=rel("A", -48, 1.5, 1.35), fx=e06),
  "c07": dict(k=1.5, B=P("c07", 0, b0, -90, mic=("L", .5, .9, (.5, .87))), cam=rel("B", 78, 2.6, 1.05), fx=e07),
- "c08": dict(k=1.2, B=P("c05", 2.5, b0, -90, hold=2.6, mic="L"), cam=((-7, -7.3, 2.2), (17, 15, 11), 55), fx=e08),
+ "c08": dict(k=1.2, B=P("c05", 2.5, b0, -90, hold=2.6, mic="L"), cam=((-7, -7.3, 2.2), (17, 15, 10), 59), fx=e08),
  "c09": dict(k=1.5, A=P("c09", 0, a0, 90), cam=rel("A", -25, .42)),
  "c10": dict(k=2.9, B=P("c10", 0, b0, -90, mic="L", face=dict(grin=1)), cam=rel("B", 22, .95, 1.25)),
  "c11": dict(k=3.15, A=P("c11", 1.5, (-11, 0), 90, fist="R"), cam=rel("A", -50, 2.1, .75, el=1), fx=e11),
@@ -305,7 +305,7 @@ D = {  # k=決めコマ(カット内の秒)
  "c22": dict(k=1.9, B=P("c22", 0, (-.3, -1.), -90, mic="L"), cam=((-6, -8.5, 1.8), (2.2, .6, 1.9), 40), fx=lambda E: e20(E, "AB_car3")),
  "c23": dict(k=1., A=P("c23", 0, (-35.5, -.6), 90), cam=((-27.5, -8.5, 1.3), (-32.5, -.4, 1.3), 40), fx=e23),
  "c24": dict(k=1.3, cam=((.6, .2, 1.3), (5.4, 5.2, 1.), 40), fx=e24),
- "c25": dict(k=1.35, A=P("c25", 1.1, yaw=152, tilt=lambda u: (-30 * sm(u, .85, 1.1), 0), path=lambda u: (*lerp((-33, -5.5), (-37.6, -14.8), sm(u, .9, 1.7)), .15 + .22 * sm(u, .9, 1.7) + .75 * math.sin(math.pi * sm(u, .9, 1.7)))), cam=((-24, .5, 2.2), (-35, -10, 1.2), 46), fx=e25),
+ "c25": dict(k=1.35, A=P("c25", 1.1, yaw=152, tilt=lambda u: (-30 * sm(u, .85, 1.1), 0), path=lambda u: (*lerp((-33, -5.5), (-37.6, -14.8), sm(u, .9, 1.7)), .15 + .22 * sm(u, .9, 1.7) + .75 * math.sin(math.pi * sm(u, .9, 1.7)))), cam=((-38.5, -3.2, 1.7), (-32.6, -11.3, 1.2), 50), fx=e25),
  "c26": dict(k=2.3, B=P("c26", 0, (-.3, -1.), -75, mic="L"), cam=rel("B", 28, 2.3, 1.)),
  "c27": dict(k=2.6, A=P("c27", 0, (-39.9, -14.7, .37), 20, hd=-98), cam=((-39.9, -12.6, 1.57), (-40.1, -14.7, 1.02), 40), fx=e27),
  "c28": dict(k=1.5, A=P("c28", 0, (-40.1, -14.9, .37), 0), cam=fixed(lambda c, u: ((-39., -15.2, 1.8), CH["A"].at("chest"), 50)), fx=e28),
@@ -373,7 +373,7 @@ assert list(D) == IDS and all(0 <= d["k"] <= s for d, s in zip(D.values(), SEC))
 def look(p, q, f): cam.location = p; d = Vector(q) - Vector(p); cam.rotation_euler = (0, 0, 0) if abs(d.x) + abs(d.y) < 1e-3 else d.to_track_quat("-Z", "Y").to_euler(); cam.data.angle = math.radians(f); bpy.context.scene["px_k"] = 2 * math.tan(math.radians(f) / 2) / RW; bpy.context.view_layer.update()      # px_k=距離1mで1画素が何m(布目を消す距離に使う)
 def clear(c, d, p, q, f):
     """人からカメラまでの間に街の物(がれきなど)があれば、その手前までカメラを寄せる。人の大きさは変えない"""
-    if c in ('c14', 'c16', 'c40', 'c47', 'c64', 'c65', 'c80'): return p, q, f      # 遠景。塔やビルが手前に来る構図
+    if c in ('c14', 'c16', 'c25', 'c40', 'c47', 'c64', 'c65', 'c80'): return p, q, f      # 遠景(塔やビルが手前に来る構図)と、飛んでくる車を邪魔物と数えてしまう c25
     p = Vector(p); w = next((w for w in "AB" if w in d), None)
     if not w: return p, q, f
     a = Vector(CH[w].at("chest")); D = p - a; L = D.length; n = D / L; o = a; dg = bpy.context.evaluated_depsgraph_get()
@@ -409,7 +409,7 @@ def frame(c, u):
     d = D[c]; cm = d["cam"]; move = callable(cm) and not hasattr(cm, "fix")
     if c not in CAMS and not move and u != d["k"]: CAMS[c] = None; frame(c, d["k"])
     t = START[c] + u; ab.pose(t); props(t); fx.grain.default_value = 1.
-    HORN.hide_render = FIG.hide_render = True; sc.view_settings.exposure = 1.1 + next((e for a, b, e in ((31, 34, .4), (47, 54, .55), (67, 79, .6), (81, 84, .5)) if a <= int(c[1:]) <= b), 0.)      # 停電した幕は暗部が沈むので露出を上げる
+    HORN.data.energy = 0; HORN.location.z = FIG.location.z = -500; sc.view_settings.exposure = 1.1 + next((e for a, b, e in ((31, 34, .4), (47, 54, .55), (67, 79, .6), (81, 84, .5)) if a <= int(c[1:]) <= b), 0.)      # 停電した幕は暗部が沈むので露出を上げる
     for w, s in CH.items():
         s.show(w in d)
         if w in d:
@@ -438,7 +438,7 @@ for w in "AB":
 _c = lambda P: [(-x, y) for x, y in reversed(P)]; _h = [(.05, 2.62), (.26, 2.72), (.44, 2.92), (.50, 3.14), (.44, 3.44), (.74, 3.12), (.68, 2.72), (.40, 2.44), (.12, 2.38)]; _t = [(.50, 2.90), (.78, 3.04), (.98, 3.28), (.94, 2.90), (.62, 2.66)]      # 影の型紙(角・枝角・頭・肩)。光から3mの所に立てる
 V_, F_ = [], []
 for P_ in (_h, _c(_h), _t, _c(_t), [(.19 * math.cos(a * math.pi / 12), 2.38 + .24 * math.sin(a * math.pi / 12)) for a in range(24)], [(-.09, 1.9), (.09, 1.9), (.09, 2.3), (-.09, 2.3)], [(-.5, .4), (.5, .4), (.42, 1.88), (.26, 2.02), (-.26, 2.02), (-.42, 1.88)]): F_.append(tuple(range(len(V_), len(V_) + len(P_)))); V_ += [(.64 + .53 * x, .39 - .848 * x, y) for x, y in P_]
-FIG = bpy.data.objects.new("FIG", bpy.data.meshes.new("FIG")); FIG.data.from_pydata(V_, [], F_); sc.collection.objects.link(FIG); FIG.hide_render = True; FIG.visible_camera = FIG.visible_glossy = FIG.visible_diffuse = False      # c08: 壁にだけ影を落とす、角のある人影
+FIG = bpy.data.objects.new("FIG", bpy.data.meshes.new("FIG")); FIG.data.from_pydata(V_, [], F_); sc.collection.objects.link(FIG); FIG.visible_camera = FIG.visible_glossy = FIG.visible_diffuse = False      # c08: 壁にだけ影を落とす、角のある人影。使わない時は地下へ(hide_render の出し入れは、連続描画だと影が出なかった)
 HORN = bpy.data.objects.new("HORN", bpy.data.lights.new("HORN", "POINT")); HORN.location = (-1.82, -1.3, .25); HORN.data.shadow_soft_size = .01; HORN.data.color = (.42, .64, 1); sc.collection.objects.link(HORN)      # c08: 角の影だけを壁に落とす光。人物は照らさない
 NOT = bpy.data.collections.new("NOT"); NOT.children.link(LIT); NOT.collection_children[0].light_linking.link_state = "EXCLUDE"; HORN.light_linking.receiver_collection = NOT
 print("組み立て", round(time.time() - t0), "秒", flush=True); out = pathlib.Path("out").resolve(); out.mkdir(exist_ok=True)

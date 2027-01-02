@@ -292,7 +292,7 @@ def drive(dr, name, arm):
 
 
 # ---- 折り目の高さ画像。面の細かさ(約1cm)より細い折れは、形でなく画像で付ける
-FPX, FPAD, FLO, FALL = .00047, .022, .0020, .0100                # 画像の1点の大きさm、ふちの余白m、高さの下の余裕m、画像の0～1にあたる高さm
+FPX, FPAD, FLO, FALL = .00047, .022, .0030, .0150                # 画像の1点の大きさm、ふちの余白m、高さの下の余裕m、画像の0～1にあたる高さm
 
 
 def fold_plan(parts, pages, wide=1.90):
@@ -344,15 +344,20 @@ def fold_uv(P, F, plan, which):
     return o
 
 
+def ladder(n, t0, t1, h0, h1, a0, a1, l, w, h):
+    """ほぼ平行に流れる n 本の折り目。1本ずつ置くので、向きの乱れや枝で星形に固まらない。角度・縦・傾き度を始めから終わりへ変えていく"""
+    return [(1, t0 + (t1 - t0) * q, h0 + (h1 - h0) * q, 0, 0, a0 + (a1 - a0) * q, 4, l, w, h) for q in (i / max(n - 1, 1) for i in range(n))]
+
+
 def png16(path, A):
     """16bitのPNG(赤緑青)を書く。A=0～1、行0が下"""
     h, w = A.shape[:2]; raw = np.zeros((h, 1 + w * 6), "u1"); raw[:, 1:] = (np.clip(A[::-1], 0, 1) * 65535 + .5).astype(">u2").reshape(h, -1).view("u1"); ck = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
     with open(path, "wb") as f: f.write(b"\x89PNG\r\n\x1a\n" + ck(b"IHDR", struct.pack(">IIBBBBB", w, h, 16, 2, 0, 0, 0)) + ck(b"IDAT", zlib.compress(raw.tobytes(), 3)) + ck(b"IEND", b""))
 
 
-def fold_sheet(name, mt, arm, obs, plan, table, seed, which, calm, relax, sig, limb_=.192):
+def fold_sheet(name, mt, arm, obs, plan, table, seed, which, calm, relax, sig, limb_=.192, tone_=(.20, .07, .32, .12)):
     """折り目の画像を作り、材質 mt と物 obs につなぐ。obs=[(物, 強さ)]、calm(P)→0～1(1=折り目なし)、relax(P)→[n,3] 緑・青・2枚目の赤 の信号で張って、基本の折り目が消える割合。
-    sig=(緑の信号(胴), 緑の信号(腕・脚), 青の信号, 2枚目の赤の信号)。2枚目の緑・青は twist.L と twist.R。L/R は体の左右で切り替える。limb_=これより外を袖とみなす横の位置"""
+    sig=(緑の信号(胴), 緑の信号(腕・脚), 青の信号, 2枚目の赤の信号)。2枚目の緑・青は twist.L と twist.R。L/R は体の左右で切り替える。limb_=これより外を袖とみなす横の位置。tone_=色の濃淡の上限(いつもの折り目の谷の陰, 稜線の明るさ, 曲げて出る折り目に足す谷の陰, 稜線)"""
     Z = fold_image(plan, table, seed); assert Z.min() > -FLO and Z.max() < FALL - FLO, f"{name}: 高さが画像の範囲を超える {Z.min()} {Z.max()}"; A = (Z + FLO) / FALL; path = os.path.join(tempfile.mkdtemp(), name + ".png"); png16(path, A); im = bpy.data.images.load(path); im.name = name; im.colorspace_settings.name = "Non-Color"; im.use_half_precision = False
     i = int(A[..., 0].argmax()); r, c = divmod(i, A.shape[1]); assert abs(im.pixels[i * 4] - A[r, c, 0]) < 1e-3, f"{name}: 高さの画像が正しく読めていない"; im.pack()
     for ob, k in obs:
@@ -367,11 +372,11 @@ def fold_sheet(name, mt, arm, obs, plan, table, seed, which, calm, relax, sig, l
     w = attr("foldw"); rx = part(w.outputs["Color"]); side, limb, _ = part(attr("foldk").outputs["Vector"]); lr = lambda g: k.pick(side, val(g + ".L"), val(g + ".R"))
     s = [lr(sig[1]) if not sig[0] else k.pick(limb, lr(sig[1]), val(sig[0])), lr(sig[2])] + ([lr(sig[3])] if sig[3] else []); base, g1, b1 = page(0); h = g1 * s[0] + b1 * s[1]
     if sig[3]: r2, g2, b2 = page(1); h = h + r2 * s[2] + g2 * val("twist.L") + b2 * val("twist.R")
-    keep = 1 - k.m("MINIMUM", sum((a * b_ for a, b_ in zip(rx[1:], s[1:])), rx[0] * s[0]), 1.); h = (h + base * keep) * Sock(k, w.outputs["Alpha"])
+    keep = 1 - k.m("MINIMUM", sum((a * b_ for a, b_ in zip(rx[1:], s[1:])), rx[0] * s[0]), 1.); al = Sock(k, w.outputs["Alpha"]); hp = h * al; h = (h + base * keep) * al
     for x, t in ((h, "fold_h"), (base, "fold_base"), (keep, "fold_keep")): x.o.node.label = t   # t_fold.py が探す目印
     first = [n for n in N if n.type == "BUMP" and not n.inputs["Normal"].is_linked]; assert len(first) == 1, "布目の前に折り目を入れる所が1つに決まらない"
     q = N.new("ShaderNodeBump"); q.inputs["Strength"].default_value = 1.; q.inputs["Distance"].default_value = 1.; L.new(h.o, q.inputs["Height"]); L.new(q.outputs[0], first[0].inputs["Normal"])
-    tone = 1 + k.m("MAXIMUM", k.m("MINIMUM", h * 400., 0.), -.20) + k.m("MINIMUM", k.m("MAXIMUM", h * 30., 0.), .07); c = b.inputs["Base Color"]; src = c.links[0].from_socket; v = N.new("ShaderNodeVectorMath"); v.operation = "SCALE"; L.new(src, v.inputs[0]); L.new(tone.o, v.inputs["Scale"]); L.new(v.outputs[0], c)   # 谷に弱い陰、稜線はすれてわずかに明るい
+    tone = 1 + sum(k.m("MAXIMUM", k.m("MINIMUM", x * 400., 0.), -a) + k.m("MINIMUM", k.m("MAXIMUM", x * (b_ * 430.), 0.), b_) for x, a, b_ in ((h, *tone_[:2]), (hp, *tone_[2:]))); c = b.inputs["Base Color"]; src = c.links[0].from_socket; v = N.new("ShaderNodeVectorMath"); v.operation = "SCALE"; L.new(src, v.inputs[0]); L.new(tone.o, v.inputs["Scale"]); L.new(v.outputs[0], c)   # 谷に弱い陰、稜線はすれてわずかに明るい
     return Z
 
 

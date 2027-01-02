@@ -122,10 +122,10 @@ def grip_at(R, W, P, s):
     q = W["hand." + s]; return P["hand." + s] + q @ (R.head["middle1." + s] - R.head["hand." + s]).normalized() * grip_len(R, s) - q @ UP * PALM
 
 
-def hold(R, W, P, s, at, ax, F):
-    """向き ax の柄を、点 at で握る。F=体の正面"""
+def hold(R, W, P, s, at, ax, F, pole=None):
+    """向き ax の柄を、点 at で握る。F=体の正面、pole=ひじを向ける方(無ければ外・後ろ・下)"""
     k = 1 if s == "L" else -1; L = UP.cross(F); d = at - P["upper_arm." + s]; d.z = 0; al = F + d.normalized(); al = ((al - ax * al.dot(ax)).normalized() + ax * .12).normalized(); palm = -L * k; palm = (palm - al * palm.dot(al)).normalized(); n = ax.cross(al) * k; palm = (n if n.dot(palm) > 0 else -n).normalized()
-    arm(R, W, P, s, at - al * grip_len(R, s) - palm * PALM, hand_rot(R, s, al, palm), L * k * .5 - F * .3 - UP); h = W["hand." + s]; axis = Vector((0, k, 0))
+    arm(R, W, P, s, at - al * grip_len(R, s) - palm * PALM, hand_rot(R, s, al, palm), pole or L * k * .5 - F * .3 - UP); h = W["hand." + s]; axis = Vector((0, k, 0))
     for f, c in HOLD.items():
         for i in (1, 2, 3): n = f"{f}{i}.{s}"; turn(R, W, P, n, h @ Quaternion(axis, math.radians(sum(c[:i]))) @ W[n].inverted())
     for i, (w, x, y, z) in enumerate(THUMB, 1): n = f"thumb{i}.{s}"; turn(R, W, P, n, h @ Quaternion((w, x, y * k, z * k)) @ W[n].inverted())
