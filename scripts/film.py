@@ -473,6 +473,12 @@ def probe(c):
     for j in range(7):
         for i in range(9):
             a = Vector(((i / 4 - 1) * ty * 16 / 9, (1 - j / 3) * ty, -1)); h, q, n, f, o, _ = sc.ray_cast(dg, M.translation, (M.to_3x3() @ a).normalized()); print("?", c, j, i, o.name if h else "-", tuple(round(v, 2) for v in q), o.evaluated_get(dg).data.materials[o.evaluated_get(dg).data.polygons[f].material_index].name if h and o.type == "MESH" and len(o.data.materials) else "", flush=True)
+    if c != "c08": return      # 壁の影が出ない原因: 写っている所から影用の光までの間にある物
+    for j in range(13):
+        for i in range(17):
+            a = Vector(((i / 8 - 1) * ty * 16 / 9, (1 - j / 6) * ty, -1)); h, q, n, f, o, _ = sc.ray_cast(dg, M.translation, (M.to_3x3() @ a).normalized())
+            if not h: continue
+            L = HORN.matrix_world.translation; v = L - q; g, r, _n, _f, b, _m = sc.ray_cast(dg, q + v.normalized() * .05, v.normalized(), distance=v.length - .1); print("!", j, i, o.name, tuple(round(x, 1) for x in q), "<-", (b.name, tuple(round(x, 2) for x in r)) if g else "光が届く", flush=True)
 def render(f): sc.render.filepath = str(f); bpy.ops.render.render(write_still=True)
 def clip(c):
     """1カット=1本の動画(字幕・音なし)"""
