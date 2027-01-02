@@ -490,7 +490,7 @@ def clip(c):
     fr = pathlib.Path("fr").resolve(); shutil.rmtree(fr, True); n = round(SEC[IDS.index(c)] * FPS); sc.render.image_settings.file_format = "JPEG"; sc.render.image_settings.quality = 93
     for i in range(n): frame(c, i / FPS); render(fr / f"{i:04d}.jpg")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", str(fr / "%04d.jpg"), "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", str(out / f"{c}.mp4")], check=True); return n
-FPS = 8; mov = PART.startswith("m"); q0 = PART[mov:]; m = re.fullmatch(r"all(\d+)of(\d+)", q0); bad = []
+FPS = int(opt[2]) if len(opt) > 2 else 8; mov = PART.startswith("m"); q0 = PART[mov:]; m = re.fullmatch(r"all(\d+)of(\d+)", q0); bad = []
 for q in IDS[int(m[1])::int(m[2])] if m else q0.split("+"):
     c, u, *v = (q + "@").split("@")[:3]; t1 = time.time()
     if v and v[0]: D[c]["cam"] = (lambda p: lambda d, u: (p, CH["A"].at("chest"), 50))(tuple(map(float, v[0].split(",")))); CAMS.pop(c, None)      # 試し用: カット@秒@カメラのx,y,z
