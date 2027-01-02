@@ -218,9 +218,9 @@ def around(P, kind, s=1):
     return t * r, (x * s if kind == "A" else z), 2 * math.pi * r
 
 
-def crease_list(g, fam, r):
+def crease_list(g, fam, r, exact=False):
     """しわの並びを1本ずつに分ける → [(横, 縦, 傾きrad, 長さ, 幅, 高さ)]。
-    (本数, 角度, 縦, 角度の散り, 縦の散り, 傾き度, 傾きの散り, 長さ, 幅, 高さ) … ばらまき。一部は流れに逆らわせ、一部は枝分かれさせる
+    (本数, 角度, 縦, 角度の散り, 縦の散り, 傾き度, 傾きの散り, 長さ, 幅, 高さ) … ばらまき。一部は流れに逆らわせ、一部は枝分かれさせる。exact=本数1のものは向きを崩さず、表のとおりに置く
     ("fan", 本数, 角度, 縦, 向き度の始め, 終わり, 起点からの空き, 長さ, 幅, 高さ) … 引っ張り。起点から放射する、まっすぐで浅い筋
     ("zig", 段数, 角度, 縦, 角度の散り, 縦の散り, 傾き度, 長さ, 幅, 高さ) … たまり。向きが段ごとに入れ替わるジグザグの段"""
     o = []; j = lambda x, k=.35: x * g.uniform(1 - k, 1 + k)
@@ -233,10 +233,10 @@ def crease_list(g, fam, r):
             v = h + dh * (2 * (i + .5 + g.uniform(-.3, .3)) / n - 1); q = -1 if i % 2 else 1; u = (t + dt * g.uniform(-.35, .35)) * r; l = min(j(ln), 2.2 * dt * r)
             o += [(u - l * .30, v, math.radians(q * j(a0)), l * .75, w, hh, .12), (u + l * .30, v + .2 * dh / n, math.radians(-q * j(a0)), l * .75, j(w, .2), hh * .85, .12)]
     else:
-        n, t0, h0, dt, dh, a0, da, ln, w, h = fam
+        n, t0, h0, dt, dh, a0, da, ln, w, h = fam; wild = n > 1 or not exact
         for _ in range(n):
-            a = a0 + da * g.uniform(-1, 1); a = a + g.choice((-1, 1)) * 55 if g.random() < .12 else a; u, v, l, b = (t0 + dt * g.uniform(-1, 1)) * r, h0 + dh * g.uniform(-1, 1), j(ln), math.radians(a); w_, hh = j(w), j(h); o.append((u, v, b, l, w_, hh, .18))
-            if g.random() < .35: c = b + math.radians(g.choice((-1, 1)) * g.uniform(22, 42)); o.append((u + .15 * l * math.cos(b) + .27 * l * math.cos(c), v + .15 * l * math.sin(b) + .27 * l * math.sin(c), c, l * .55, w_ * .85, hh * .7, .1))   # Y字の枝
+            a = a0 + da * g.uniform(-1, 1); a = a + g.choice((-1, 1)) * 55 if g.random() < .12 and wild else a; u, v, l, b = (t0 + dt * g.uniform(-1, 1)) * r, h0 + dh * g.uniform(-1, 1), j(ln), math.radians(a); w_, hh = j(w), j(h); o.append((u, v, b, l, w_, hh, .18))
+            if g.random() < .35 and wild: c = b + math.radians(g.choice((-1, 1)) * g.uniform(22, 42)); o.append((u + .15 * l * math.cos(b) + .27 * l * math.cos(c), v + .15 * l * math.sin(b) + .27 * l * math.sin(c), c, l * .55, w_ * .85, hh * .7, .1))   # Y字の枝
     return o
 
 
@@ -310,7 +310,7 @@ def ridge(A, D, x, y, a, l, w, h, g):
     r = .7 * l + 3 * w; i0, i1, j0, j1 = (int(np.clip(c / FPX, 0, n)) for c, n in ((y - r, A.shape[0]), (y + r, A.shape[0]), (x - r, A.shape[1]), (x + r, A.shape[1])))
     if i1 <= i0 or j1 <= j0: return
     Y, X = np.mgrid[i0:i1, j0:j1].astype("f4") * FPX; X -= x; Y -= y; p = (X * math.cos(a) + Y * math.sin(a)) / l * 2; c = Y * math.cos(a) - X * math.sin(a)
-    c = (c - l * (g.uniform(-.13, .13) * (p * p - .33) + g.uniform(.01, .035) * np.sin(g.uniform(2.2, 4.) * p + g.uniform(0, 6.3)))) * g.choice((-1, 1)); k = np.clip(1 - p * p, 0, 1) ** .8 * (1 + .22 * np.sin(5.1 * p + g.uniform(0, 6.3))); st = g.uniform(.0030, .0048) * (1 + 1.8 * (1 - k))   # 真ん中ほど鋭く、端でほどける
+    c = (c - l * (g.uniform(-.13, .13) * (p * p - .33) + g.uniform(.01, .035) * np.sin(g.uniform(2.2, 4.) * p + g.uniform(0, 6.3)))) * g.choice((-1, 1)); k = np.clip(1 - p * p, 0, 1) ** 1.5 * (1 + .22 * np.sin(5.1 * p + g.uniform(0, 6.3))); st = g.uniform(.0030, .0048) * max(1., w / .020) * (1 + 1.8 * (1 - k))   # 真ん中ほど鋭く、端でほどける。幅の広い折り目は急な側もゆるくする(まっすぐな段差に見せない)
     c0 = np.sqrt(c * c + 1.44e-6) - .0012; f = np.exp(-np.where(c > 0, (c0 / st) ** 1.25, c0 / (w * .8 * (.35 + .65 * k)))); q = np.s_[i0:i1, j0:j1]
     A[q] = np.maximum(A[q], h * k * np.clip((f - .03) / .97, 0, 1)); D[q] = np.minimum(D[q], -.24 * h * k * np.exp(-((c - 2.7 * st) / (1.1 * st)) ** 2))
 
@@ -324,11 +324,11 @@ def fold_image(plan, table, seed):
             if k != kind: continue
             g = np.random.default_rng(seed * 1000 + i * 100 + j); A = np.zeros((y1 - y0, x1 - x0), "f4"); D = np.zeros_like(A)
             for fam in fams:
-                for u, v, a, l, w, h, _ in crease_list(g, fam, per / 2 / math.pi):
+                for u, v, a, l, w, h, _ in crease_list(g, fam, per / 2 / math.pi, True):
                     L = [(u, v, a, l, w, h)]
                     if isinstance(fam[0], str) and g.random() < .3: c = a + math.radians(g.choice((-1, 1)) * g.uniform(22, 42)); L.append((u + .1 * l * math.cos(a) + .25 * l * math.cos(c), v + .1 * l * math.sin(a) + .25 * l * math.sin(c), c, l * .5, w * .8, h * .7))   # Y字の枝
                     if h > .0022:                                # 大きな折り目のまわりの、弱く短い折れ
-                        for e in (-1, 1): d, t, b = e * g.uniform(.6, 1.3) * w, g.uniform(-.3, .3) * l, a + math.radians(g.uniform(-28, 28)); L.append((u + t * math.cos(a) - d * math.sin(a), v + t * math.sin(a) + d * math.cos(a), b, l * g.uniform(.3, .5), w * .55, h * g.uniform(.18, .32)))
+                        for e in (-1, 1): d, t, b = e * g.uniform(.6, 1.3) * w, g.uniform(-.3, .3) * l, a + math.radians(g.uniform(-10, 10)); L.append((u + t * math.cos(a) - d * math.sin(a), v + t * math.sin(a) + d * math.cos(a), b, l * g.uniform(.3, .5), w * .55, h * g.uniform(.18, .32)))
                     for u, v, a, l, w, h in L:
                         u = (u + per / 2) % per; sd = int(g.integers(1 << 30))
                         for q in (-per, 0, per): ridge(A, D, u + q + FPAD, v - v0 + FPAD, a, l, w, h, np.random.default_rng(sd))
@@ -353,12 +353,12 @@ def png16(path, A):
 def fold_sheet(name, mt, arm, obs, plan, table, seed, which, calm, relax, sig, limb_=.192):
     """折り目の画像を作り、材質 mt と物 obs につなぐ。obs=[(物, 強さ)]、calm(P)→0～1(1=折り目なし)、relax(P)→[n,3] 緑・青・2枚目の赤 の信号で張って、基本の折り目が消える割合。
     sig=(緑の信号(胴), 緑の信号(腕・脚), 青の信号, 2枚目の赤の信号)。2枚目の緑・青は twist.L と twist.R。L/R は体の左右で切り替える。limb_=これより外を袖とみなす横の位置"""
-    Z = fold_image(plan, table, seed); assert Z.min() > -FLO and Z.max() < FALL - FLO, f"{name}: 高さが画像の範囲を超える {Z.min()} {Z.max()}"; A = (Z + FLO) / FALL; path = os.path.join(tempfile.mkdtemp(), name + ".png"); png16(path, A); im = bpy.data.images.load(path); im.name = name; im.colorspace_settings.name = "Non-Color"
+    Z = fold_image(plan, table, seed); assert Z.min() > -FLO and Z.max() < FALL - FLO, f"{name}: 高さが画像の範囲を超える {Z.min()} {Z.max()}"; A = (Z + FLO) / FALL; path = os.path.join(tempfile.mkdtemp(), name + ".png"); png16(path, A); im = bpy.data.images.load(path); im.name = name; im.colorspace_settings.name = "Non-Color"; im.use_half_precision = False
     i = int(A[..., 0].argmax()); r, c = divmod(i, A.shape[1]); assert abs(im.pixels[i * 4] - A[r, c, 0]) < 1e-3, f"{name}: 高さの画像が正しく読めていない"; im.pack()
     for ob, k in obs:
-        P = co(ob); me = ob.data; l = me.uv_layers.new(name="fold"); l.data.foreach_set("uv", fold_uv(P, [p.vertices[:] for p in me.polygons], plan, which).astype("f4").ravel()); me.uv_layers["uv"].active_render = True; me.uv_layers.active = me.uv_layers["uv"]
+        P = co(ob); me = ob.data; l = me.uv_layers.new(name="foldmap"); assert l.name == "foldmap", f"{ob.name}: UVの名前が {l.name} になった"; l.data.foreach_set("uv", fold_uv(P, [p.vertices[:] for p in me.polygons], plan, which).astype("f4").ravel()); me.uv_layers["uv"].active_render = True; me.uv_layers.active = me.uv_layers["uv"]
         me.attributes.new("foldw", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.column_stack([relax(P), k * (1 - calm(P))]).astype("f4").ravel()); me.attributes.new("foldk", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", np.column_stack([rig.sm(P[:, 0] / .03 + .5), (np.abs(P[:, 0]) > limb_) & (P[:, 2] > 1.2), 0 * P[:, 0]]).astype("f4").ravel())
-    nt = mt.node_tree; N, L = nt.nodes, nt.links; k = NodeOps(nt); b = next(n for n in N if n.type == "BSDF_PRINCIPLED"); uv = N.new("ShaderNodeUVMap"); uv.uv_map = "fold"
+    nt = mt.node_tree; N, L = nt.nodes, nt.links; k = NodeOps(nt); b = next(n for n in N if n.type == "BSDF_PRINCIPLED"); uv = N.new("ShaderNodeUVMap"); uv.uv_map = "foldmap"   # UVと点の属性は名前を共有する。rumple の属性 "fold" と同じ名前にすると "fold.001" に変わり、材質が画像の1点だけを読む
     def page(i):
         v = N.new("ShaderNodeVectorMath"); v.operation = "ADD"; v.inputs[1].default_value = (0, i / plan[3], 0); L.new(uv.outputs[0], v.inputs[0]); t = N.new("ShaderNodeTexImage"); t.image = im; t.interpolation = "Cubic"; t.extension = "EXTEND"; L.new(v.outputs[0], t.inputs[0]); return [x * FALL - FLO for x in part(t.outputs[0])]
     def part(s): q = N.new("ShaderNodeSeparateXYZ"); L.new(s, q.inputs[0]); return [Sock(k, x) for x in q.outputs]
@@ -368,6 +368,7 @@ def fold_sheet(name, mt, arm, obs, plan, table, seed, which, calm, relax, sig, l
     s = [lr(sig[1]) if not sig[0] else k.pick(limb, lr(sig[1]), val(sig[0])), lr(sig[2])] + ([lr(sig[3])] if sig[3] else []); base, g1, b1 = page(0); h = g1 * s[0] + b1 * s[1]
     if sig[3]: r2, g2, b2 = page(1); h = h + r2 * s[2] + g2 * val("twist.L") + b2 * val("twist.R")
     keep = 1 - k.m("MINIMUM", sum((a * b_ for a, b_ in zip(rx[1:], s[1:])), rx[0] * s[0]), 1.); h = (h + base * keep) * Sock(k, w.outputs["Alpha"])
+    for x, t in ((h, "fold_h"), (base, "fold_base"), (keep, "fold_keep")): x.o.node.label = t   # t_fold.py が探す目印
     first = [n for n in N if n.type == "BUMP" and not n.inputs["Normal"].is_linked]; assert len(first) == 1, "布目の前に折り目を入れる所が1つに決まらない"
     q = N.new("ShaderNodeBump"); q.inputs["Strength"].default_value = 1.; q.inputs["Distance"].default_value = 1.; L.new(h.o, q.inputs["Height"]); L.new(q.outputs[0], first[0].inputs["Normal"])
     tone = 1 + k.m("MAXIMUM", k.m("MINIMUM", h * 400., 0.), -.20) + k.m("MINIMUM", k.m("MAXIMUM", h * 30., 0.), .07); c = b.inputs["Base Color"]; src = c.links[0].from_socket; v = N.new("ShaderNodeVectorMath"); v.operation = "SCALE"; L.new(src, v.inputs[0]); L.new(tone.o, v.inputs["Scale"]); L.new(v.outputs[0], c)   # 谷に弱い陰、稜線はすれてわずかに明るい
