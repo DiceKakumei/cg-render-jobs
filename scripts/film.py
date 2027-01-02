@@ -26,10 +26,14 @@ class Char:
         """A=頭の面を、えりの中(z=1.42)まで延ばして1枚にする(別々の面を突き合わせると、色と曲がり方がずれて継ぎ目が見える)。B=頭は無い。首はえりの縁の少し下で切り、中は真っ黒"""
         o = bpy.data.objects[s.who + "_body"]
         if s.who == "B":
-            k = np.array([v.co for v in bpy.data.objects["B_scollar"].data.vertices]); c = (k.min(0) + k.max(0)) / 2; an = lambda q: np.arctan2(q[:, 1] - c[1], q[:, 0] - c[0]); ka = an(k); V = np.array([v.co for v in o.data.vertices])
-            top = np.array([k[abs((ka - h + np.pi) % (2 * np.pi) - np.pi) < .12, 2].max() for h in an(V)]); bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.verts[i] for i in np.nonzero(V[:, 2] > top - .012)[0]], context="VERTS")
-            z = np.median([v.co.z for v in bm.verts]); n = len(bm.faces); bmesh.ops.triangle_fill(bm, edges=[e for e in bm.edges if e.is_boundary and e.verts[0].co.z > z], use_beauty=True); assert len(bm.faces) > n; bm.to_mesh(o.data); bm.free(); print("Bの首 切った高さ", (top - .012).min().round(3), (top - .012).max().round(3), flush=True)
-            o.data.materials.clear(); o.data.materials.append(head_bl.plain("void", (0, 0, 0), 1., 0.)); next(q for q in o.data.materials[0].node_tree.nodes if q.type == "BSDF_PRINCIPLED").inputs["Specular IOR Level"].default_value = 0.
+            K = bpy.data.objects["B_scollar"]; k = A_([v.co for v in K.data.vertices]); c = (k.min(0) + k.max(0)) / 2; ka = np.arctan2(k[:, 1] - c[1], k[:, 0] - c[0]); kr = np.hypot(*(k - c).T[:2]); H_ = np.arange(72) * np.pi / 36; R_ = []
+            for h in H_: n = abs((ka - h + np.pi) % (2 * np.pi) - np.pi) < .14; z = k[n, 2].max() - .012; R_.append((kr[n & (abs(k[:, 2] - z) < .009)].min() + .0015, z))
+            R_ = A_(R_)
+            for _ in range(3): R_ = .25 * np.roll(R_, 1, 0) + .5 * R_ + .25 * np.roll(R_, -1, 0)
+            V = np.c_[c[0] + R_[:, 0] * np.cos(H_), c[1] + R_[:, 0] * np.sin(H_), R_[:, 1]]; V = np.r_[V, [V.mean(0) - (0, 0, .02)]]; me = bpy.data.meshes.new("B_void"); me.from_pydata(V.tolist(), [], [(i, (i + 1) % 72, 72) for i in range(72)]); print("えりの中 半径", R_[:, 0].min().round(4), R_[:, 0].max().round(4), "高さ", R_[:, 1].min().round(3), R_[:, 1].max().round(3), flush=True)
+            o.data = me; me.materials.append(head_bl.plain("void", (0, 0, 0), 1., 0.)); next(q for q in me.materials[0].node_tree.nodes if q.type == "BSDF_PRINCIPLED").inputs["Specular IOR Level"].default_value = 0.
+            for i, v in enumerate(V):
+                for g in K.data.vertices[int(((k - v) ** 2).sum(1).argmin())].groups: q = K.vertex_groups[g.group].name; (o.vertex_groups.get(q) or o.vertex_groups.new(name=q)).add([i], g.weight, "REPLACE")
             return Matrix.Translation(m["warp"](np.array([(0, .0035, 1.54)]))[0]) @ Matrix.Scale(.923, 4) @ Matrix.Translation((0, -.005, -1.54))      # 影にだけ出る角の位置
         from mathutils.bvhtree import BVHTree
         from mathutils.kdtree import KDTree
@@ -43,7 +47,7 @@ class Char:
         for _ in range(4): Q[1:-1] = .25 * Q[:-2] + .5 * Q[1:-1] + .25 * Q[2:]
         cl, zn = (bm.verts.layers.float_color[n] for n in ("col", "zone")); SH = bm.verts.layers.shape.values(); C0 = A_([v[cl] for v in E]); C1 = C0.mean(0); rows = [E]
         for v in bm.verts:
-            if v.co.z < 1.565: q = v[zn].copy(); q[2] *= sm(v.co.z, 1.54, 1.562); v[zn] = q      # 写真の肌から1色の肌へ、ふちの上2cmで移す
+            if v.co.z < 1.58: q = v[zn].copy(); q[2] *= sm(v.co.z, 1.54, 1.58); v[zn] = q      # 写真の肌から1色の肌へ、ふちの上4cmで移す
         for i, q in enumerate(Q[1:]):
             rows.append([bm.verts.new(p) for p in q])
             for v, a_ in zip(rows[-1], C0 + (C1 - C0) * min(1, i / 6)):

@@ -4,7 +4,7 @@ H0 = pathlib.Path(__file__).parent; sys.path.insert(0, str(H0)); SRC = (H0 / "fi
 bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; out = pathlib.Path("out").resolve(); out.mkdir(exist_ok=True); w, v = PART.split("_"); SP = max(SP, 48)
 mic_stand.build(1.40); MIC, MICTOP, MICFLOOR = (bpy.data.objects[n] for n in ("MIC", "MIC_top", "MIC_floor")); MICS = [o for o in bpy.data.objects if o.type == "MESH"]
 CH = {w: Char(w)}; s = CH[w]; s.show(True); [setattr(o, "hide_render", w == "A") for o in MICS]
-clip, t0, kw = {"up": ("c51", 1., {}), "down": ("c63", 1., {})}.get(v, ("c09", 1.5, {}) if w == "A" else ("c01", 2., dict(mic="L")))
+clip, t0, kw = {"up": ("c51", 1., {}), "down": ("c61", 2., {})}.get(v, ("c01", 2., dict(level=0)) if w == "A" else ("c01", 2., dict(mic="L")))
 if w == "B": s.coat("who", 0., 0., 0., P(clip, t0, (0, 0), 0., **kw))
 s.pose(0., 0., **P(clip, t0, (0, 0), 0., **kw)); dg = bpy.context.evaluated_depsgraph_get()
 c = sc.cycles if setattr(sc.render, "engine", "CYCLES") is None else 0; c.device = "CPU"; c.samples = SP; c.adaptive_threshold = .02; c.use_denoising = True; c.transparent_max_bounces = 64; sc.cycles_curves.shape = "RIBBONS"; sc.view_settings.view_transform = "Standard"
