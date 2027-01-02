@@ -124,7 +124,7 @@ def grip(s, W, P, mic):
     F = W["hips"] @ Vector((0, -1, 0)); F.z = 0; F.normalize(); L = UP.cross(F); sc = lambda d: 1 if d == "L" else -1; G = lambda d: (R.head["middle1." + d] - R.head["hand." + d]).length - .012
     if m.startswith("hand"):
         d = m[-1]; q = W["hand." + d]; al = q @ (R.head["middle1." + d] - R.head["hand." + d]).normalized(); c = P["hand." + d] + al * G(d) - q @ UP * .036; HA.fingers(R, W, P, d, CURL["grip"], 1.); c.z = max(c.z, 1.016 / S); return stand(s.arm.matrix_world @ c)
-    fwd, z, ax = (a + [None] * 3)[:3]; h = P["hips"]; both = m == "both"; c = Vector((h.x, h.y, z or 1.016 / S)) + F * (fwd or (.30 if both else .24)) + (Vector() if both else L * sc(m) * .29); ax = (F * ax[0] + UP * ax[1]).normalized() if ax else UP
+    fwd, z, ax = (a + [None] * 3)[:3]; h = P["hips"]; both = m == "both"; c = Vector((h.x, h.y, z or 1.016 / S)) + F * (fwd or (.30 if both else .31)) + (Vector() if both else L * sc(m) * .29); ax = (F * ax[0] + UP * ax[1]).normalized() if ax else UP
     for d in "LR" if both else m:
         k = sc(d); palm = -L * k; al = (F + palm * (.35 if both else 0) - UP * .12).normalized(); g = c + ax * (.034 - .05 * k if both else 0); palm = (palm - al * palm.dot(al)).normalized(); HA.arm(R, W, P, d, g - al * G(d) - palm * .036, HA.hand_rot(R, d, al, palm), L * k * .5 - F * .3 - UP); HA.fingers(R, W, P, d, CURL["grip"], 1.)
     w = s.arm.matrix_world; stand(w @ c, w.to_3x3() @ ax)

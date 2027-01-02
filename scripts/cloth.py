@@ -202,7 +202,8 @@ def band(name, prof, sec, mt, axis="x", c=(0, .006, 1.436), s=1, seg=36, wob=0.,
             if axis == "x": V.append((s * x, c[1] - (sec[2] + w) * math.copysign(abs(sa) ** .95, sa), c[2] + ((sec[0] if ca > 0 else sec[1]) + w) * math.copysign(abs(ca) ** .95, ca)))
             else: V.append((s * c[0] + (sec[2] + w) * math.copysign(abs(sa) ** .92, sa), c[1] - ((sec[0] if ca > 0 else sec[1]) + w) * math.copysign(abs(ca) ** .92, ca), x))
     F = [(i * seg + k, i * seg + (k + 1) % seg, (i + 1) % n * seg + (k + 1) % seg, (i + 1) % n * seg + k) for i in range(n) for k in range(seg)]
-    return fix(sub(mesh(name, V, F, mt, [(k % seg / seg * .36, V[k][0] if axis == "x" else V[k][2]) for k in range(len(V))]), level))
+    uv = [(j / seg * .36, V[i][0] if axis == "x" else V[i][2]) for f in F for i, j in zip(f, (f[0] % seg, f[0] % seg + 1, f[0] % seg + 1, f[0] % seg))]      # 輪のつなぎ目の面だけ布目が1周ぶん縮まないように、角ごとに持つ
+    return fix(sub(mesh(name, V, F, mt, uv), level))
 
 
 def fix(ob):
@@ -235,7 +236,23 @@ def sole(name, s, out, zs, mt, lug=0., n=96, rim=.0015, heel=0., spring=0.):
     ob = fix(mesh(name, V, F, mt, np.asarray(V)[:, :2])); ob.data.set_sharp_from_angle(angle=math.radians(35)); return ob
 
 
-def drape(ob, arm, m, pose, pin, grow=.03, frames=46, limit=.030, stiff=8., calm=None, low=.3):
+def unfold(P, F, d, lim=.60, crease=.80, n=80):
+    """布のずれ d で折り重なった面のまわりだけ、ずれをならして弱める。なだらかなしわは変えない。面が元の向きから倒れた(cos<lim)か、平らだった隣どうしが鋭く折れた(cos<crease)所が対象"""
+    T = np.array([(f[0], f[i], f[i + 1]) for f in F for i in range(1, len(f) - 1)]); e = np.array([(f[i - 1], f[i]) for f in F for i in range(len(f))]); e = np.concatenate([e, e[:, ::-1]]); deg = np.bincount(e[:, 0], minlength=len(P))[:, None]; d = d.copy(); h = {}
+    def nm(X): q = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]); return q / (np.linalg.norm(q, axis=1, keepdims=True) + 1e-15)
+    for k, (a, b, c) in enumerate(T.tolist()):
+        for q in ((a, b), (b, c), (c, a)): h.setdefault((min(q), max(q)), []).append(k)
+    a, b = np.array([k for k in h.values() if len(k) == 2]).T; n0 = nm(P); flat = (n0[a] * n0[b]).sum(1) > .9; avg = lambda x: np.stack([np.bincount(e[:, 0], x[e[:, 1], k], len(P)) for k in range(x.shape[1])], 1) / deg; c0 = None
+    for i in range(n):
+        N = nm(P + d); bad = (n0 * N).sum(1) < lim; q = flat & ((N[a] * N[b]).sum(1) < crease); bad[a[q]] = bad[b[q]] = True; c0 = bad.sum() if c0 is None else c0
+        if not bad.any(): break
+        w = np.zeros((len(P), 1)); w[T[bad].ravel()] = 1
+        for _ in range(3): w = np.maximum(w, avg(w))
+        d += (.94 * avg(d) - d) * w
+    print("@折り重なり 面", len(T), "初め", int(c0), "→", int(bad.sum()), "回数", i); return d
+
+
+def drape(ob, arm, m, pose, pin, grow=.03, frames=46, limit=.030, stiff=8., calm=None, low=.3, flat=False):
     """布の計算でしわを作る。腕を下ろした姿勢で垂らし、出たずれだけをTポーズへ戻して形に焼き込む。pin(P)=留める強さ0〜1、calm(P)=しわを残す割合(ポケットの下などは平らに)。大きなずれは low 倍に弱めて元の輪郭を守る"""
     sc = bpy.context.scene; me = bpy.data.meshes.new("col"); me.from_pydata(m["V"].tolist(), [], m["F"]); bd = bpy.data.objects.new("col", me); sc.collection.objects.link(bd); sub(bd, 1); rig.skin(bd, arm, m); bd.modifiers.new("c", "COLLISION"); bd.collision.thickness_outer = .004; bd.collision.cloth_friction = 12
     rig.skin(ob, arm, m, hand=False); P0 = co(ob); n = len(P0); nm = [g.name for g in ob.vertex_groups if g.name in arm.data.bones]; M = np.zeros((n, len(nm)))
@@ -254,6 +271,7 @@ def drape(ob, arm, m, pose, pin, grow=.03, frames=46, limit=.030, stiff=8., calm
     u, _, vt = np.linalg.svd(R); R = u @ vt; d = np.einsum("nji,nj->ni", R, D); e = np.array([x.vertices[:] for x in ob.data.edges]); deg = np.bincount(e.ravel(), minlength=n)[:, None]; b = d.copy()
     for _ in range(60): a = np.zeros_like(b); np.add.at(a, e[:, 0], b[e[:, 1]]); np.add.at(a, e[:, 1], b[e[:, 0]]); b = .4 * b + .6 * a / deg
     d = (d - b * (1 - low)) * (calm(P0)[:, None] if calm else 1); L = np.linalg.norm(d, axis=1, keepdims=True); d *= np.minimum(1, limit / (L + 1e-9)); print("@布", ob.name, n, "ずれ mm 平均", round(1000 * float(L.mean()), 1), "最大", round(1000 * float(L.max()), 1))
+    if flat: d = unfold(P0, [p.vertices[:] for p in ob.data.polygons], d)                  # 布どうしの当たりは計算していないので、重なった所を開く
     ob.modifiers.clear(); ob.vertex_groups.clear(); ob.parent = None; setco(ob, P0 + d); arm.animation_data_clear(); sc.frame_set(1); bpy.data.objects.remove(bd)
     for pb in PB: pb.matrix_basis = Matrix()
     bpy.context.view_layer.update(); return ob
