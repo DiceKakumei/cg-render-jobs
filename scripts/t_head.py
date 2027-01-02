@@ -28,6 +28,7 @@ B_ = who == "b"
 if part == "front": shoot("front", 0, *((.000286, 1024, (0, -.02, 1.681), 525, 437) if B_ else ()))
 if part == "q": shoot("q", 40)
 if part == "back": shoot("back", 180, .00040, at=(0, -.01, 1.69), cx=512, cy=512)
+if part.startswith("a_"): n, y = {"a_f": ("around_front", 0), "a_b": ("around_back", 180), "a_l": ("around_left", 90), "a_r": ("around_right", -90)}[part]; shoot(n, y, .00040, at=(0, -.02, 1.69), cx=512, cy=500)      # 前後左右。同じ枠(left=本人の左)
 if part == "top": shoot("top", 0, .00034, at=(0, -.01, 1.72), cx=512, cy=512, pitch=78)
 if part == "line": shoot("line", -18, .00016, 1000, at=(0, -.09, 1.735), cx=500, cy=520)
 if part == "side": shoot("side", 90, .000399, at=(0, -.126, 1.681), cx=270, cy=383) if B_ else shoot("side", 90, .000403, at=(0, -.129, 1.681), cx=256, cy=430)
