@@ -1,0 +1,182 @@
+[
+ {
+  "id": "c07d",
+  "prompt": "A person bows forward at the waist and holds the bow while extending the right arm straight out to the side.",
+  "sec": 5,
+  "seed": 42
+ },
+ {
+  "id": "c07e",
+  "prompt": "A person bows forward at the waist and holds the bow while extending the right arm straight out to the side.",
+  "sec": 5,
+  "seed": 7
+ },
+ {
+  "id": "c07f",
+  "prompt": "A person bows forward at the waist and holds the bow while extending the right arm straight out to the side.",
+  "sec": 5,
+  "seed": 123
+ },
+ {
+  "id": "c16d",
+  "prompt": "A person punches forward with the right hand, then the left hand, again and again, quickly.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c16e",
+  "prompt": "A person punches forward with the right hand, then the left hand, again and again, quickly.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c16f",
+  "prompt": "A person punches forward with the right hand, then the left hand, again and again, quickly.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c19d",
+  "prompt": "A person standing still shifts weight and takes one short step to the right, then stands still.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c19e",
+  "prompt": "A person standing still shifts weight and takes one short step to the right, then stands still.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c19f",
+  "prompt": "A person standing still shifts weight and takes one short step to the right, then stands still.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c35d",
+  "prompt": "A person reaches up high with both arms, grabs, and yanks both arms down hard.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c35e",
+  "prompt": "A person reaches up high with both arms, grabs, and yanks both arms down hard.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c35f",
+  "prompt": "A person reaches up high with both arms, grabs, and yanks both arms down hard.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c39d",
+  "prompt": "A person quickly throws the right arm straight forward, palm open, and holds it there.",
+  "sec": 5,
+  "seed": 42
+ },
+ {
+  "id": "c39e",
+  "prompt": "A person quickly throws the right arm straight forward, palm open, and holds it there.",
+  "sec": 5,
+  "seed": 7
+ },
+ {
+  "id": "c39f",
+  "prompt": "A person quickly throws the right arm straight forward, palm open, and holds it there.",
+  "sec": 5,
+  "seed": 123
+ },
+ {
+  "id": "c48d",
+  "prompt": "A tired person stands bent forward with both hands on the thighs, panting heavily.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c48e",
+  "prompt": "A tired person stands bent forward with both hands on the thighs, panting heavily.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c48f",
+  "prompt": "A tired person stands bent forward with both hands on the thighs, panting heavily.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c60d",
+  "prompt": "A person slowly lifts both arms from the sides up high above the head and holds them there.",
+  "sec": 5,
+  "seed": 42
+ },
+ {
+  "id": "c60e",
+  "prompt": "A person slowly lifts both arms from the sides up high above the head and holds them there.",
+  "sec": 5,
+  "seed": 7
+ },
+ {
+  "id": "c60f",
+  "prompt": "A person slowly lifts both arms from the sides up high above the head and holds them there.",
+  "sec": 5,
+  "seed": 123
+ },
+ {
+  "id": "c65d",
+  "prompt": "A person braces with one leg back and pushes a heavy wall with both hands, straining.",
+  "sec": 6,
+  "seed": 42
+ },
+ {
+  "id": "c65e",
+  "prompt": "A person braces with one leg back and pushes a heavy wall with both hands, straining.",
+  "sec": 6,
+  "seed": 7
+ },
+ {
+  "id": "c65f",
+  "prompt": "A person braces with one leg back and pushes a heavy wall with both hands, straining.",
+  "sec": 6,
+  "seed": 123
+ },
+ {
+  "id": "c70d",
+  "prompt": "A person steps back with the right foot, twists the body and winds up the right arm far behind for a big punch.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c70e",
+  "prompt": "A person steps back with the right foot, twists the body and winds up the right arm far behind for a big punch.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c70f",
+  "prompt": "A person steps back with the right foot, twists the body and winds up the right arm far behind for a big punch.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c75d",
+  "prompt": "A person tries to walk but the feet are stuck to the ground, pulling the legs and swaying the upper body.",
+  "sec": 5,
+  "seed": 42
+ },
+ {
+  "id": "c75e",
+  "prompt": "A person tries to walk but the feet are stuck to the ground, pulling the legs and swaying the upper body.",
+  "sec": 5,
+  "seed": 7
+ },
+ {
+  "id": "c75f",
+  "prompt": "A person tries to walk but the feet are stuck to the ground, pulling the legs and swaying the upper body.",
+  "sec": 5,
+  "seed": 123
+ }
+]

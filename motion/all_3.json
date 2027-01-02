@@ -1,0 +1,272 @@
+[
+ {
+  "id": "c60c",
+  "prompt": "A person raises both arms slowly.",
+  "sec": 5,
+  "seed": 123
+ },
+ {
+  "id": "c61a",
+  "prompt": "A person crouches low, riding on something, arms forward.",
+  "sec": 7,
+  "seed": 42
+ },
+ {
+  "id": "c61b",
+  "prompt": "A person crouches low, riding on something, arms forward.",
+  "sec": 7,
+  "seed": 7
+ },
+ {
+  "id": "c61c",
+  "prompt": "A person crouches low, riding on something, arms forward.",
+  "sec": 7,
+  "seed": 123
+ },
+ {
+  "id": "c64a",
+  "prompt": "A person leans forward slightly.",
+  "sec": 5,
+  "seed": 42
+ },
+ {
+  "id": "c64b",
+  "prompt": "A person leans forward slightly.",
+  "sec": 5,
+  "seed": 7
+ },
+ {
+  "id": "c64c",
+  "prompt": "A person leans forward slightly.",
+  "sec": 5,
+  "seed": 123
+ },
+ {
+  "id": "c65a",
+  "prompt": "A person pushes forward with all strength.",
+  "sec": 6,
+  "seed": 42
+ },
+ {
+  "id": "c65b",
+  "prompt": "A person pushes forward with all strength.",
+  "sec": 6,
+  "seed": 7
+ },
+ {
+  "id": "c65c",
+  "prompt": "A person pushes forward with all strength.",
+  "sec": 6,
+  "seed": 123
+ },
+ {
+  "id": "c67a",
+  "prompt": "A person falls backwards, flailing their arms, and lands on the ground.",
+  "sec": 6,
+  "seed": 42
+ },
+ {
+  "id": "c67b",
+  "prompt": "A person falls backwards, flailing their arms, and lands on the ground.",
+  "sec": 6,
+  "seed": 7
+ },
+ {
+  "id": "c67c",
+  "prompt": "A person falls backwards, flailing their arms, and lands on the ground.",
+  "sec": 6,
+  "seed": 123
+ },
+ {
+  "id": "c68a",
+  "prompt": "A person lies on the ground, then gets up with difficulty.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c68b",
+  "prompt": "A person lies on the ground, then gets up with difficulty.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c68c",
+  "prompt": "A person lies on the ground, then gets up with difficulty.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c69a",
+  "prompt": "A person walks forward slowly with a cane.",
+  "sec": 6,
+  "seed": 42
+ },
+ {
+  "id": "c69b",
+  "prompt": "A person walks forward slowly with a cane.",
+  "sec": 6,
+  "seed": 7
+ },
+ {
+  "id": "c69c",
+  "prompt": "A person walks forward slowly with a cane.",
+  "sec": 6,
+  "seed": 123
+ },
+ {
+  "id": "c70a",
+  "prompt": "A person pulls right fist far back, charging a punch.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c70b",
+  "prompt": "A person pulls right fist far back, charging a punch.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c70c",
+  "prompt": "A person pulls right fist far back, charging a punch.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c72_0a",
+  "prompt": "A person swings their right fist forward in a powerful punch.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c72_0b",
+  "prompt": "A person swings their right fist forward in a powerful punch.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c72_0c",
+  "prompt": "A person swings their right fist forward in a powerful punch.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c72_1a",
+  "prompt": "A person raises a staff with both hands and stabs it straight down into the ground.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c72_1b",
+  "prompt": "A person raises a staff with both hands and stabs it straight down into the ground.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c72_1c",
+  "prompt": "A person raises a staff with both hands and stabs it straight down into the ground.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c73a",
+  "prompt": "A person lets go and opens both hands.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c73b",
+  "prompt": "A person lets go and opens both hands.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c73c",
+  "prompt": "A person lets go and opens both hands.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c74a",
+  "prompt": "A person struggles as their right arm is pulled up forcefully.",
+  "sec": 5,
+  "seed": 42
+ },
+ {
+  "id": "c74b",
+  "prompt": "A person struggles as their right arm is pulled up forcefully.",
+  "sec": 5,
+  "seed": 7
+ },
+ {
+  "id": "c74c",
+  "prompt": "A person struggles as their right arm is pulled up forcefully.",
+  "sec": 5,
+  "seed": 123
+ },
+ {
+  "id": "c75a",
+  "prompt": "A person struggles to lift their feet, as if something is holding their ankles.",
+  "sec": 5,
+  "seed": 42
+ },
+ {
+  "id": "c75b",
+  "prompt": "A person struggles to lift their feet, as if something is holding their ankles.",
+  "sec": 5,
+  "seed": 7
+ },
+ {
+  "id": "c75c",
+  "prompt": "A person struggles to lift their feet, as if something is holding their ankles.",
+  "sec": 5,
+  "seed": 123
+ },
+ {
+  "id": "c76a",
+  "prompt": "A person takes half a step back and looks down at feet.",
+  "sec": 5,
+  "seed": 42
+ },
+ {
+  "id": "c76b",
+  "prompt": "A person takes half a step back and looks down at feet.",
+  "sec": 5,
+  "seed": 7
+ },
+ {
+  "id": "c76c",
+  "prompt": "A person takes half a step back and looks down at feet.",
+  "sec": 5,
+  "seed": 123
+ },
+ {
+  "id": "c77a",
+  "prompt": "A person steps aside and gestures with an open hand.",
+  "sec": 4,
+  "seed": 42
+ },
+ {
+  "id": "c77b",
+  "prompt": "A person steps aside and gestures with an open hand.",
+  "sec": 4,
+  "seed": 7
+ },
+ {
+  "id": "c77c",
+  "prompt": "A person steps aside and gestures with an open hand.",
+  "sec": 4,
+  "seed": 123
+ },
+ {
+  "id": "c78a",
+  "prompt": "A person raises head.",
+  "sec": 3,
+  "seed": 42
+ },
+ {
+  "id": "c78b",
+  "prompt": "A person raises head.",
+  "sec": 3,
+  "seed": 7
+ }
+]

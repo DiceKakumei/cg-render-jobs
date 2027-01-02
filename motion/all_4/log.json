@@ -1,0 +1,93 @@
+[
+ {
+  "id": "c78c",
+  "prompt": "A person raises head.",
+  "sec": 3,
+  "seed": 123,
+  "calc": 10.6
+ },
+ {
+  "id": "c79a",
+  "prompt": "A person clenches fists and tenses the whole body.",
+  "sec": 5,
+  "seed": 42,
+  "calc": 10.3
+ },
+ {
+  "id": "c79b",
+  "prompt": "A person clenches fists and tenses the whole body.",
+  "sec": 5,
+  "seed": 7,
+  "calc": 10.7
+ },
+ {
+  "id": "c79c",
+  "prompt": "A person clenches fists and tenses the whole body.",
+  "sec": 5,
+  "seed": 123,
+  "calc": 10.6
+ },
+ {
+  "id": "c80a",
+  "prompt": "A person sinks down to their knees, one arm reaching up.",
+  "sec": 5,
+  "seed": 42,
+  "calc": 10.8
+ },
+ {
+  "id": "c80b",
+  "prompt": "A person sinks down to their knees, one arm reaching up.",
+  "sec": 5,
+  "seed": 7,
+  "calc": 11.0
+ },
+ {
+  "id": "c80c",
+  "prompt": "A person sinks down to their knees, one arm reaching up.",
+  "sec": 5,
+  "seed": 123,
+  "calc": 11.1
+ },
+ {
+  "id": "c83a",
+  "prompt": "A person pulls a staff out of the ground with one hand.",
+  "sec": 4,
+  "seed": 42,
+  "calc": 10.5
+ },
+ {
+  "id": "c83b",
+  "prompt": "A person pulls a staff out of the ground with one hand.",
+  "sec": 4,
+  "seed": 7,
+  "calc": 10.7
+ },
+ {
+  "id": "c83c",
+  "prompt": "A person pulls a staff out of the ground with one hand.",
+  "sec": 4,
+  "seed": 123,
+  "calc": 10.7
+ },
+ {
+  "id": "c85a",
+  "prompt": "A person walks away calmly with a cane.",
+  "sec": 6,
+  "seed": 42,
+  "calc": 14.4
+ },
+ {
+  "id": "c85b",
+  "prompt": "A person walks away calmly with a cane.",
+  "sec": 6,
+  "seed": 7,
+  "calc": 14.1
+ },
+ {
+  "id": "c85c",
+  "prompt": "A person walks away calmly with a cane.",
+  "sec": 6,
+  "seed": 123,
+  "calc": 14.1
+ }
+]

@@ -1,0 +1,317 @@
+[
+ {
+  "id": "c43a",
+  "prompt": "A person throws something very heavy with both arms.",
+  "sec": 5,
+  "seed": 42,
+  "calc": 12.0
+ },
+ {
+  "id": "c43b",
+  "prompt": "A person throws something very heavy with both arms.",
+  "sec": 5,
+  "seed": 7,
+  "calc": 10.1
+ },
+ {
+  "id": "c43c",
+  "prompt": "A person throws something very heavy with both arms.",
+  "sec": 5,
+  "seed": 123,
+  "calc": 10.5
+ },
+ {
+  "id": "c44a",
+  "prompt": "A person braces, holding a staff with both hands.",
+  "sec": 5,
+  "seed": 42,
+  "calc": 10.4
+ },
+ {
+  "id": "c44b",
+  "prompt": "A person braces, holding a staff with both hands.",
+  "sec": 5,
+  "seed": 7,
+  "calc": 10.5
+ },
+ {
+  "id": "c44c",
+  "prompt": "A person braces, holding a staff with both hands.",
+  "sec": 5,
+  "seed": 123,
+  "calc": 10.6
+ },
+ {
+  "id": "c45a",
+  "prompt": "A person staggers.",
+  "sec": 3,
+  "seed": 42,
+  "calc": 8.7
+ },
+ {
+  "id": "c45b",
+  "prompt": "A person staggers.",
+  "sec": 3,
+  "seed": 7,
+  "calc": 8.8
+ },
+ {
+  "id": "c45c",
+  "prompt": "A person staggers.",
+  "sec": 3,
+  "seed": 123,
+  "calc": 9.0
+ },
+ {
+  "id": "c46a",
+  "prompt": "A person looks down.",
+  "sec": 4,
+  "seed": 42,
+  "calc": 10.3
+ },
+ {
+  "id": "c46b",
+  "prompt": "A person looks down.",
+  "sec": 4,
+  "seed": 7,
+  "calc": 10.4
+ },
+ {
+  "id": "c46c",
+  "prompt": "A person looks down.",
+  "sec": 4,
+  "seed": 123,
+  "calc": 10.4
+ },
+ {
+  "id": "c48a",
+  "prompt": "A person bends over with hands on knees, breathing hard.",
+  "sec": 3,
+  "seed": 42,
+  "calc": 9.4
+ },
+ {
+  "id": "c48b",
+  "prompt": "A person bends over with hands on knees, breathing hard.",
+  "sec": 3,
+  "seed": 7,
+  "calc": 9.6
+ },
+ {
+  "id": "c48c",
+  "prompt": "A person bends over with hands on knees, breathing hard.",
+  "sec": 3,
+  "seed": 123,
+  "calc": 9.7
+ },
+ {
+  "id": "c49a",
+  "prompt": "A person straightens up slowly.",
+  "sec": 5,
+  "seed": 42,
+  "calc": 11.5
+ },
+ {
+  "id": "c49b",
+  "prompt": "A person straightens up slowly.",
+  "sec": 5,
+  "seed": 7,
+  "calc": 11.2
+ },
+ {
+  "id": "c49c",
+  "prompt": "A person straightens up slowly.",
+  "sec": 5,
+  "seed": 123,
+  "calc": 11.1
+ },
+ {
+  "id": "c50a",
+  "prompt": "A person looks at own shoulder.",
+  "sec": 5,
+  "seed": 42,
+  "calc": 11.1
+ },
+ {
+  "id": "c50b",
+  "prompt": "A person looks at own shoulder.",
+  "sec": 5,
+  "seed": 7,
+  "calc": 11.2
+ },
+ {
+  "id": "c50c",
+  "prompt": "A person looks at own shoulder.",
+  "sec": 5,
+  "seed": 123,
+  "calc": 11.3
+ },
+ {
+  "id": "c51a",
+  "prompt": "A person lets out a short laugh.",
+  "sec": 4,
+  "seed": 42,
+  "calc": 10.6
+ },
+ {
+  "id": "c51b",
+  "prompt": "A person lets out a short laugh.",
+  "sec": 4,
+  "seed": 7,
+  "calc": 10.6
+ },
+ {
+  "id": "c51c",
+  "prompt": "A person lets out a short laugh.",
+  "sec": 4,
+  "seed": 123,
+  "calc": 10.5
+ },
+ {
+  "id": "c52a",
+  "prompt": "A person slowly raises head.",
+  "sec": 5,
+  "seed": 42,
+  "calc": 11.2
+ },
+ {
+  "id": "c52b",
+  "prompt": "A person slowly raises head.",
+  "sec": 5,
+  "seed": 7,
+  "calc": 11.2
+ },
+ {
+  "id": "c52c",
+  "prompt": "A person slowly raises head.",
+  "sec": 5,
+  "seed": 123,
+  "calc": 11.2
+ },
+ {
+  "id": "c53a",
+  "prompt": "A person looks around and starts running.",
+  "sec": 4,
+  "seed": 42,
+  "calc": 10.5
+ },
+ {
+  "id": "c53b",
+  "prompt": "A person looks around and starts running.",
+  "sec": 4,
+  "seed": 7,
+  "calc": 10.6
+ },
+ {
+  "id": "c53c",
+  "prompt": "A person looks around and starts running.",
+  "sec": 4,
+  "seed": 123,
+  "calc": 10.6
+ },
+ {
+  "id": "c54a",
+  "prompt": "A person gestures politely toward the side with an open hand.",
+  "sec": 5,
+  "seed": 42,
+  "calc": 11.3
+ },
+ {
+  "id": "c54b",
+  "prompt": "A person gestures politely toward the side with an open hand.",
+  "sec": 5,
+  "seed": 7,
+  "calc": 11.3
+ },
+ {
+  "id": "c54c",
+  "prompt": "A person gestures politely toward the side with an open hand.",
+  "sec": 5,
+  "seed": 123,
+  "calc": 11.3
+ },
+ {
+  "id": "c55a",
+  "prompt": "A person jumps and grabs onto a wall.",
+  "sec": 4,
+  "seed": 42,
+  "calc": 10.5
+ },
+ {
+  "id": "c55b",
+  "prompt": "A person jumps and grabs onto a wall.",
+  "sec": 4,
+  "seed": 7,
+  "calc": 10.5
+ },
+ {
+  "id": "c55c",
+  "prompt": "A person jumps and grabs onto a wall.",
+  "sec": 4,
+  "seed": 123,
+  "calc": 10.5
+ },
+ {
+  "id": "c57a",
+  "prompt": "A person stands tall with arms slightly spread.",
+  "sec": 5,
+  "seed": 42,
+  "calc": 11.2
+ },
+ {
+  "id": "c57b",
+  "prompt": "A person stands tall with arms slightly spread.",
+  "sec": 5,
+  "seed": 7,
+  "calc": 11.2
+ },
+ {
+  "id": "c57c",
+  "prompt": "A person stands tall with arms slightly spread.",
+  "sec": 5,
+  "seed": 123,
+  "calc": 11.2
+ },
+ {
+  "id": "c58a",
+  "prompt": "A person stands still with both hands resting on a stand.",
+  "sec": 6,
+  "seed": 42,
+  "calc": 14.3
+ },
+ {
+  "id": "c59a",
+  "prompt": "A person leaps, then slashes with one arm.",
+  "sec": 5,
+  "seed": 42,
+  "calc": 11.3
+ },
+ {
+  "id": "c59b",
+  "prompt": "A person leaps, then slashes with one arm.",
+  "sec": 5,
+  "seed": 7,
+  "calc": 11.3
+ },
+ {
+  "id": "c59c",
+  "prompt": "A person leaps, then slashes with one arm.",
+  "sec": 5,
+  "seed": 123,
+  "calc": 11.3
+ },
+ {
+  "id": "c60a",
+  "prompt": "A person raises both arms slowly.",
+  "sec": 5,
+  "seed": 42,
+  "calc": 11.3
+ },
+ {
+  "id": "c60b",
+  "prompt": "A person raises both arms slowly.",
+  "sec": 5,
+  "seed": 7,
+  "calc": 11.3
+ }
+]
