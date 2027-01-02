@@ -212,6 +212,18 @@ def dust(o, d, t, seed, n=16, size=(.25, .9), speed=(.8, 5.), spread=.8, life=2.
     al = a * sm(age / .08) * (1 - sm(age / L)) * np.exp(-np.maximum(p[:, 2] - o[2], 0) / (2.5 * size[1])); p[:, 2] = np.maximum(p[:, 2], r * .6); k = al > .004; return p[k], r[k], al[k], g.uniform(0, 50, n)[k]
 
 
+def settled(ground, cam, t, seed, G=1., avoid=(), n=(360, 90), patch=(9.5, 7.6)):
+    """がれきの山のふもとと、割れた路面(±patch)にたまって流れる低い土煙 -> sprites 用の列。ground(x,y)=地面の高さ、cam=カメラの位置、G=全体の濃さ、avoid=隠さない人の胸の位置。
+    1組目=ふもとで巻く煙、2組目=奥ほど濃くかすませる大きな板"""
+    X, Y = np.meshgrid(np.arange(-36, 26, .5), np.arange(-12, 12.1, .5), indexing="ij"); X, Y = X.ravel(), Y.ravel(); h = np.array([ground(x, y) for x, y in zip(X, Y)]); W = np.where(h > .1, np.exp(-((h - .5) / .5) ** 2), .03) + .10 * ((abs(X) < patch[0]) & (abs(Y) < patch[1])); W = np.cumsum(W / W.sum()); cam = np.asarray(cam, float); O = []
+    for j, (m, L, r0, r1, a) in enumerate(((n[0], 9., .7, 1.9, .9), (n[1], 17., 1.8, 2.8, .8))):
+        g = rnd(seed + j); i = np.minimum(np.searchsorted(W, g.random(m)), len(W) - 1); q = (t / L + g.random(m)) % 1; x = X[i] + g.uniform(-.25, .25, m) + .35 * L * (q - .5); y = Y[i] + g.uniform(-.25, .25, m) + .3 * np.sin(t * .3 + g.uniform(0, 6, m)); r = (r0 + (r1 - r0) * q) * g.uniform(.8, 1.15, m)
+        p = np.stack([x, y, np.array([ground(u, v) for u, v in zip(x, y)]) + .5 * r + .6 * q], 1); d = np.linalg.norm(p - cam, axis=1); al = G * a * np.sin(np.pi * q) * sm((d - r - 1.) / 4) * (sm((d - 5) / 14) if j else 1.) * (1 - sm(((p[:, 2] + .6 * r - cam[2]) / d - .12) / .2))      # 最後の項=見上げる位置の板は消す(空・看板にかけない)
+        for c in avoid:      # 人の手前に来る板を消す(カメラと胸を結ぶ線からの距離で)
+            v = np.asarray(c, float) - cam; k = np.clip((p - cam) @ v / (v @ v), 0, 1); al = al * np.where((p - cam) @ v > v @ v, 1., sm((np.linalg.norm(p - cam - k[:, None] * v, axis=1) - .6 * r) / (.5 * r + .3)))
+        O.append((p, r, al, g.uniform(0, 50, m) + t * .06))
+    return O
+
 # ---- Blender ----
 class Stage:
     """効果の入れ物。コマごとに形を入れ替える。光は8灯を使い回す"""
@@ -304,4 +316,7 @@ if __name__ == "__main__":      # 自己検査: 同じ時刻なら同じ形、�
             a, b = h(t), h(t); assert np.array_equal(a[0], b[0]) and np.isfinite(a[0]).all(), (i, t); assert not a[1] or max(map(max, a[1])) < len(a[0]), (i, t)
     assert mk[7](3.)[0][:, 2].min() >= -1e-6 and np.allclose(mk[7](6.)[0], mk[7](8.)[0]); assert lag(f, .25) < .3 < lag(f, .5) and lag(f, 1.5) == 0 and lag(f, .95) > 0; assert lining(0)[1] == 0 < lining(.5)[1] < lining(1)[1]
     D = lambda d: dust((0, 0, 0), d, .6, 11, n=200, spread=.01, speed=(4, 4)); a, b, c = D((0, 0, 1)), D((0, 0, 1)), D((1, 0, 0)); assert all(map(np.array_equal, a, b)) and a[2].mean() < .8 * c[2].mean() and not len(dust((0, 0, 0), (0, 0, 1), 0, 11)[0])      # 上へ飛んだ粉じんほど薄い
+    hill = lambda x, y: max(.02, 2.5 - .8 * abs(abs(y) - 10)); K = lambda t, **k: settled(hill, (8, -4, 3), t, 12, **k); a, b, c = K(200.), K(200.), K(200.02); A0 = (-6, 0, 1.2); w = K(200., avoid=[A0])
+    for (p, r, al, _), (p2, _, a2, _), (_, _, a3, _) in zip(a, b, w): assert np.array_equal(p, p2) and np.array_equal(al, a2) and (a3 <= al).all() and al.min() >= 0 and max(z - hill(x, y) for x, y, z in p) < 2.5      # 低い所だけ、人の前は薄くなるだけ
+    assert max(np.abs(u[2] - v[2]).max() for u, v in zip(a, c)) < .05 and all(x[2].max() < .02 for x in settled(hill, (-9, -2, -30), 200., 12))      # 時間で飛ばない、見上げる位置には出ない
     print("ok", [len(h(.5)[0]) for h in mk])
